@@ -7,6 +7,7 @@ import {
     Scene,
     ScenePerformancePriority,
     SSAO2RenderingPipeline,
+    TransformNode,
     Vector3
 } from '@babylonjs/core';
 
@@ -91,6 +92,12 @@ export async function createRenderer(
         useGeometryUniqueIdsMap: true,
         useClonedMeshMap: true
     });
+    const schematicTransform = new TransformNode(
+        'schematic-coordinate-transform',
+        scene
+    );
+    // Flip the X axis so model orientation and positions match Minecraft's world coordinates.
+    schematicTransform.scaling.x = -1;
     scene.performancePriority = ScenePerformancePriority.Intermediate;
     scene.renderingManager.maintainStateBetweenFrames = true;
     scene.skipFrustumClipping = true;
@@ -274,6 +281,7 @@ export async function createRenderer(
                 continue;
             }
 
+            mesh.parent = schematicTransform;
             mesh.position.x += worldXBase + x;
             mesh.position.y += worldYBase + y;
             mesh.position.z += worldZBase + z;
@@ -283,7 +291,7 @@ export async function createRenderer(
     scene.blockMaterialDirtyMechanism = false;
 
     if (renderArrow) {
-        addArrowToScene(scene, cameraOffset);
+        addArrowToScene(scene, cameraOffset, schematicTransform);
     }
     if (renderBars) {
         addBarsToScene(
@@ -291,7 +299,8 @@ export async function createRenderer(
             cameraOffset,
             worldWidth,
             worldHeight,
-            worldLength
+            worldLength,
+            schematicTransform
         );
     }
 

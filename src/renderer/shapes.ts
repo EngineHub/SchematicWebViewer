@@ -3,10 +3,15 @@ import {
     Axis,
     Color3,
     MeshBuilder,
-    StandardMaterial
+    StandardMaterial,
+    type TransformNode
 } from '@babylonjs/core';
 
-export function addArrowToScene(scene: Scene, cameraOffset: number): void {
+export function addArrowToScene(
+    scene: Scene,
+    cameraOffset: number,
+    parent: TransformNode
+): void {
     const arrowMaterial = new StandardMaterial('arrow', scene);
     arrowMaterial.diffuseColor = Color3.Black();
     const arrowMesh = MeshBuilder.CreateCylinder(
@@ -22,6 +27,7 @@ export function addArrowToScene(scene: Scene, cameraOffset: number): void {
     );
 
     arrowMesh.material = arrowMaterial;
+    arrowMesh.parent = parent;
     arrowMesh.rotate(Axis.Y, -Math.PI / 2);
 
     arrowMesh.position.z = cameraOffset - 0.5;
@@ -33,7 +39,8 @@ export function addBarsToScene(
     cameraOffset: number,
     worldWidth: number,
     worldHeight: number,
-    worldLength: number
+    worldLength: number,
+    parent: TransformNode
 ): void {
     const gridMaterial = new StandardMaterial('grid', scene);
     gridMaterial.diffuseColor = Color3.Black();
@@ -51,11 +58,13 @@ export function addBarsToScene(
         scene
     );
     gridMesh.material = gridMaterial;
+    gridMesh.parent = parent;
 
     // generate a 3d grid
     for (let x = -worldWidth / 2; x <= worldWidth / 2; x++) {
         for (let y = -worldHeight / 2; y <= worldHeight / 2; y++) {
             const barMesh = gridMesh.clone();
+            barMesh.parent = parent;
             barMesh.scaling.y = worldLength * 2;
             barMesh.rotation.x = Math.PI / 2;
             barMesh.position.x = x;
@@ -66,6 +75,7 @@ export function addBarsToScene(
     for (let z = -worldLength / 2; z <= worldLength / 2; z++) {
         for (let y = -worldHeight / 2; y <= worldHeight / 2; y++) {
             const barMesh = gridMesh.clone();
+            barMesh.parent = parent;
             barMesh.scaling.y = worldWidth * 2;
             barMesh.rotation.z = Math.PI / 2;
             barMesh.position.z = z;
@@ -76,6 +86,7 @@ export function addBarsToScene(
     for (let x = -worldWidth / 2; x <= worldWidth / 2; x++) {
         for (let z = -worldLength / 2; z <= worldLength / 2; z++) {
             const barMesh = gridMesh.clone();
+            barMesh.parent = parent;
             barMesh.scaling.y = worldHeight * 2;
             barMesh.position.x = x;
             barMesh.position.z = z;
