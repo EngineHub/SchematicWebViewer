@@ -10,64 +10,26 @@ import {
     Vector3
 } from '@babylonjs/core';
 
-import type { Block, Schematic } from '@enginehub/schematicjs';
+import type { Schematic } from '@enginehub/schematicjs';
 import { loadSchematic } from '@enginehub/schematicjs';
 
-import type { SchematicHandles } from '.';
-import { getResourceLoader } from '../resource/resourceLoader';
-import { getModelLoader } from './model/loader';
-import { loadBlockStateDefinition } from './model/parser';
-import type { BlockModelData } from './model/types';
-import { POSSIBLE_FACES } from './model/types';
-import { addArrowToScene, addBarsToScene } from './shapes';
-import type { GetClientJarUrlProps, SchematicRenderOptions } from './types';
 import {
+    getClientJarUrlDefault,
+    getResourceLoader
+} from '../resource/resourceLoader.ts';
+import { getModelLoader } from './model/loader.ts';
+import { loadBlockStateDefinition } from './model/parser.ts';
+import type { BlockModelData } from './model/types.ts';
+import { POSSIBLE_FACES } from './model/types.ts';
+import { addArrowToScene, addBarsToScene } from './shapes.ts';
+import type { SchematicRenderOptions, SchematicHandles } from './types.ts';
+import {
+    blockKey,
     faceToFacingVector,
     INVISIBLE_BLOCKS,
     NON_OCCLUDING_BLOCKS,
     parseNbt
-} from './utils';
-
-const CASSETTE_DECK_URL = `https://services.enginehub.org/cassette-deck/minecraft-versions/find?dataVersion=`;
-const URL_1_13 =
-    'https://launcher.mojang.com/v1/objects/c0b970952cdd279912da384cdbfc0c26e6c6090b/client.jar';
-
-function blockKey(block: Block): string {
-    const props = block.properties ?? {};
-    const keys = Object.keys(props);
-    if (keys.length === 0) {
-        return block.type;
-    }
-
-    keys.sort();
-    let out = block.type + '[';
-    for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
-        if (i > 0) {
-            out += ',';
-        }
-        out += key + '=' + String(props[key]);
-    }
-    out += ']';
-    return out;
-}
-
-async function getClientJarUrlDefault({
-    dataVersion,
-    corsBypassUrl
-}: GetClientJarUrlProps): Promise<string> {
-    if (corsBypassUrl === undefined) {
-        throw new Error('corsBypassUrl is required');
-    }
-
-    const versionManifestFile = await (
-        await fetch(`${corsBypassUrl}${CASSETTE_DECK_URL}${dataVersion}`)
-    ).json();
-
-    return `${corsBypassUrl}${
-        versionManifestFile?.[0]?.clientJarUrl ?? URL_1_13
-    }`;
-}
+} from './utils.ts';
 
 /**
  * Decode a Base64-encoded, gzip-compressed schematic and create its renderer.

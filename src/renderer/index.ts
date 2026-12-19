@@ -1,6 +1,6 @@
 export type {
     GetClientJarUrlProps,
     SchematicHandles,
-    SchematicRenderOptions,
-} from './types';
-export { createRenderer, createRendererAndLoad } from './renderer';
+    SchematicRenderOptions
+} from './types.ts';
+export { createRenderer, createRendererAndLoad } from './renderer.ts';

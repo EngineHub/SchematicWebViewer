@@ -1,6 +1,6 @@
 {
     "$schema": "./node_modules/oxlint/configuration_schema.json",
-    "plugins": ["typescript"],
+    "plugins": ["typescript", "import", "unicorn", "oxc", "promise"],
     "categories": {
         "correctness": "error"
     },
@@ -12,6 +12,11 @@
         "typeAware": true
     },
     "rules": {
+        "import/extensions": [
+            "error",
+            "always",
+            { "ignorePackages": true, "checkTypeImports": true }
+        ],
         "no-case-declarations": "error",
         "no-empty": "error",
         "no-fallthrough": "error",

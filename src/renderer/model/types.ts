@@ -1,3 +1,21 @@
+import type { InstancedMesh, Scene } from '@babylonjs/core';
+
+import type { Block } from '@enginehub/schematicjs';
+
+export interface ModelLoader {
+    clearCache: () => void;
+    getBlockModelData: (
+        block: Block,
+        blockState: BlockStateDefinition
+    ) => BlockModelData;
+    getModelOption: (data: BlockModelData) => BlockModelOption;
+    getModel: (
+        data: BlockModelOption,
+        block: Block,
+        scene: Scene
+    ) => Promise<InstancedMesh[]>;
+}
+
 export interface BlockStateModelHolder {
     model: string;
     x?: number;

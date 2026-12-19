@@ -1,5 +1,28 @@
 import JSZip from 'jszip';
 
+import type { GetClientJarUrlProps } from '../renderer/types.ts';
+
+const CASSETTE_DECK_URL = `https://services.enginehub.org/cassette-deck/minecraft-versions/find?dataVersion=`;
+const URL_1_13 =
+    'https://launcher.mojang.com/v1/objects/c0b970952cdd279912da384cdbfc0c26e6c6090b/client.jar';
+
+export async function getClientJarUrlDefault({
+    dataVersion,
+    corsBypassUrl
+}: GetClientJarUrlProps): Promise<string> {
+    if (corsBypassUrl === undefined) {
+        throw new Error('corsBypassUrl is required');
+    }
+
+    const versionManifestFile = await (
+        await fetch(`${corsBypassUrl}${CASSETTE_DECK_URL}${dataVersion}`)
+    ).json();
+
+    return `${corsBypassUrl}${
+        versionManifestFile?.[0]?.clientJarUrl ?? URL_1_13
+    }`;
+}
+
 export interface ResourceLoader {
     getResourceBlob: (name: string) => Promise<string | undefined>;
     getResourceString: (name: string) => Promise<string | undefined>;

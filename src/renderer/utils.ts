@@ -2,8 +2,9 @@ import { unzip } from 'gzip-js';
 
 import type { TagMap } from '@enginehub/nbt-ts';
 import { decode } from '@enginehub/nbt-ts';
+import type { Block } from '@enginehub/schematicjs';
 
-import type { Faces, Vector } from './model/types';
+import type { Faces, Vector } from './model/types.ts';
 import NonOccludingBlocks from './nonOccluding.json';
 import TransparentBlocks from './transparent.json';
 
@@ -43,6 +44,26 @@ export const NON_OCCLUDING_BLOCKS = new Set([
     ...INVISIBLE_BLOCKS,
     ...NonOccludingBlocks
 ]);
+
+export function blockKey(block: Block): string {
+    const props = block.properties ?? {};
+    const keys = Object.keys(props);
+    if (keys.length === 0) {
+        return block.type;
+    }
+
+    keys.sort();
+    let out = block.type + '[';
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        if (i > 0) {
+            out += ',';
+        }
+        out += key + '=' + String(props[key]);
+    }
+    out += ']';
+    return out;
+}
 
 export function parseNbt(nbt: string): TagMap {
     const buff = Buffer.from(nbt, 'base64');

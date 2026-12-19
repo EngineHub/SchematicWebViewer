@@ -1,8 +1,6 @@
 import {
     Axis,
-    Color3,
     Color4,
-    type InstancedMesh,
     type Material,
     type Mesh,
     MeshBuilder,
@@ -19,43 +17,25 @@ import deepmerge from 'deepmerge';
 
 import type { Block } from '@enginehub/schematicjs';
 
-import type { ResourceLoader } from '../../resource/resourceLoader';
-import { TRANSPARENT_BLOCKS } from '../utils';
-import { loadModel } from './parser';
-import type {
-    BlockModelData,
-    BlockModelOption,
-    BlockStateDefinition,
-    BlockStateDefinitionVariant,
-    BlockStateModelHolder,
-    Vector
-} from './types';
-import { POSSIBLE_FACES } from './types';
-
-const TINT_COLOR = new Color4(145 / 255, 189 / 255, 89 / 255, 1);
-const WATER_COLOR = new Color4(36 / 255, 57 / 255, 214 / 255, 1);
-const LAVA_COLOR = new Color4(232 / 255, 89 / 255, 23 / 255, 1);
-const AMBIENT_LIGHT = new Color3(0.5, 0.5, 0.5);
-
-const DEG2RAD = Math.PI / 180;
-
-function normalize(input: number): number {
-    return input / 16 - 0.5;
-}
-
-interface ModelLoader {
-    clearCache: () => void;
-    getBlockModelData: (
-        block: Block,
-        blockState: BlockStateDefinition
-    ) => BlockModelData;
-    getModelOption: (data: BlockModelData) => BlockModelOption;
-    getModel: (
-        data: BlockModelOption,
-        block: Block,
-        scene: Scene
-    ) => Promise<InstancedMesh[]>;
-}
+import type { ResourceLoader } from '../../resource/resourceLoader.ts';
+import { TRANSPARENT_BLOCKS } from '../utils.ts';
+import {
+    AMBIENT_LIGHT,
+    DEG2RAD,
+    LAVA_COLOR,
+    TINT_COLOR,
+    WATER_COLOR
+} from './constants.ts';
+import { loadModel } from './parser.ts';
+import type { BlockModelOption, ModelLoader, Vector } from './types.ts';
+import { POSSIBLE_FACES } from './types.ts';
+import {
+    getBlockModelData,
+    getModelOption,
+    normalizeModelCoordinate,
+    resolveTexture,
+    stripMinecraftNamespace
+} from './utils.ts';
 
 export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
     const materialCache = new Map<string, Material>();
@@ -85,9 +65,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
             return cached;
         }
 
-        if (tex.startsWith('minecraft:')) {
-            tex = tex.substring('minecraft:'.length);
-        }
+        tex = stripMinecraftNamespace(tex);
         const blob = await resourceLoader.getResourceBlob(
             `textures/${tex}.png`
         );
@@ -120,123 +98,6 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         return mat;
     }
 
-    function getBlockModelData(
-        block: Block,
-        blockState: BlockStateDefinition
-    ): BlockModelData {
-        const models: BlockModelData['models'] = [];
-
-        const validVariantProperties = blockState.variants
-            ? new Set(
-                  Object.keys(blockState.variants)[0]
-                      .split(',')
-                      .map(a => a.split('=')[0])
-              )
-            : new Set(Object.keys(block.properties));
-        const variantName = Object.keys(block.properties)
-            .sort()
-            .reduce<string[]>((a, b) => {
-                if (!validVariantProperties.has(b)) {
-                    return a;
-                }
-                a.push(`${b}=${block.properties[b]}`);
-                return a;
-            }, [])
-            .join(',');
-
-        const createWeightedModels = (
-            model: BlockStateModelHolder | BlockStateModelHolder[]
-        ): BlockModelData['models'][number]['options'] => {
-            if (Array.isArray(model)) {
-                return model.map(m => ({ holder: m, weight: m.weight ?? 1 }));
-            }
-            return [{ holder: model, weight: 1 }];
-        };
-
-        if (blockState.variants?.['']) {
-            models.push({
-                options: createWeightedModels(blockState.variants[''])
-            });
-        } else if (blockState.variants) {
-            models.push({
-                options: createWeightedModels(blockState.variants[variantName])
-            });
-        } else if (blockState.multipart) {
-            const doesFilterPass = (
-                filter: BlockStateDefinitionVariant<string>
-            ) => {
-                for (const property of Object.keys(filter)) {
-                    if (block.properties[property] !== filter[property]) {
-                        return false;
-                    }
-                }
-                return true;
-            };
-
-            for (const part of blockState.multipart) {
-                if (part.when) {
-                    // Check filters
-                    if (part.when.OR) {
-                        let anyPassed = false;
-                        for (const test of part.when.OR) {
-                            if (doesFilterPass(test)) {
-                                anyPassed = true;
-                                break;
-                            }
-                        }
-                        if (!anyPassed) {
-                            continue;
-                        }
-                    } else {
-                        if (!doesFilterPass(part.when)) {
-                            continue;
-                        }
-                    }
-                }
-
-                models.push({ options: createWeightedModels(part.apply) });
-            }
-        }
-
-        const name =
-            variantName.length > 0
-                ? `${block.type}[${variantName}]`
-                : block.type;
-
-        return { models, name };
-    }
-
-    const getModelOption = (data: BlockModelData) => {
-        const weightedRandomIndex = (
-            options: BlockModelData['models'][number]['options']
-        ) => {
-            let totalWeight = 0;
-            for (let i = 0; i < options.length; i++) {
-                totalWeight += options[i].weight;
-            }
-
-            let random = Math.random() * totalWeight;
-            for (let i = 0; i < options.length; i++) {
-                random -= options[i].weight;
-                if (random < 0) {
-                    return i;
-                }
-            }
-
-            return options.length - 1;
-        };
-
-        let name = data.name;
-        const holders = [];
-        for (const model of data.models) {
-            const index = weightedRandomIndex(model.options);
-            holders.push(model.options[index].holder);
-            name = `${name}-${index}`;
-        }
-
-        return { name, holders };
-    };
-
     const getModel = async (
         data: BlockModelOption,
         block: Block,
@@ -244,16 +105,10 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
     ) => {
         const cachedGroup = modelCache.get(data.name);
         if (cachedGroup) {
-            const instances = new Array<InstancedMesh>(cachedGroup.length);
             const instanceNamePrefix = `${data.name}-`;
-
-            for (let i = 0; i < cachedGroup.length; i++) {
-                instances[i] = cachedGroup[i].createInstance(
-                    instanceNamePrefix + i
-                );
-            }
-
-            return instances;
+            return cachedGroup.map((mesh, i) =>
+                mesh.createInstance(instanceNamePrefix + i)
+            );
         }
 
         const group: Mesh[] = [];
@@ -264,19 +119,6 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         ) {
             const modelHolder = data.holders[modelIndex];
             const model = await loadModel(modelHolder.model, resourceLoader);
-            const resolveTexture = (ref: string) => {
-                while (ref.startsWith('#')) {
-                    const texture = model.textures?.[ref.substring(1)];
-                    if (texture === undefined) {
-                        throw new Error(
-                            `Missing texture reference ${ref} in model ${modelHolder.model}`
-                        );
-                    }
-                    ref = texture;
-                }
-
-                return ref;
-            };
 
             if (block.type === 'water' || block.type === 'lava') {
                 // These blocks are not rendered via models, so handle specially.
@@ -309,11 +151,15 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     }
 
                     // Normalize to/from to local coords.
-                    element.from = element.from.map(normalize) as Vector;
-                    element.to = element.to.map(normalize) as Vector;
+                    element.from = element.from.map(
+                        normalizeModelCoordinate
+                    ) as Vector;
+                    element.to = element.to.map(
+                        normalizeModelCoordinate
+                    ) as Vector;
                     if (element.rotation) {
                         element.rotation.origin = element.rotation.origin.map(
-                            normalize
+                            normalizeModelCoordinate
                         ) as Vector;
                     }
 
@@ -336,7 +182,11 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                             uvs.push(new Vector4(0, 0, 1, 1));
                             continue;
                         }
-                        const tex = resolveTexture(faceData.texture);
+                        const tex = resolveTexture(
+                            faceData.texture,
+                            model,
+                            modelHolder.model
+                        );
 
                         subMaterials.push(
                             await getTextureMaterial(
@@ -518,12 +368,10 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         }
         modelCache.set(data.name, group);
 
-        const instances = new Array<InstancedMesh>(group.length);
         const instanceNamePrefix = `${data.name}-`;
-        for (let i = 0; i < group.length; i++) {
-            instances[i] = group[i].createInstance(instanceNamePrefix + i);
-        }
-        return instances;
+        return group.map((mesh, i) =>
+            mesh.createInstance(instanceNamePrefix + i)
+        );
     };
 
     return {

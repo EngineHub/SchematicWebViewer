@@ -1,7 +1,8 @@
 import deepmerge from 'deepmerge';
 
-import type { ResourceLoader } from '../../resource/resourceLoader';
-import type { BlockModel, BlockStateDefinition } from './types';
+import type { ResourceLoader } from '../../resource/resourceLoader.ts';
+import type { BlockModel, BlockStateDefinition } from './types.ts';
+import { stripMinecraftNamespace } from './utils.ts';
 
 export async function loadBlockStateDefinition(
     block: string,
@@ -19,9 +20,7 @@ export async function loadModel(
     modelRef: string,
     resourceLoader: ResourceLoader
 ): Promise<BlockModel> {
-    if (modelRef.startsWith('minecraft:')) {
-        modelRef = modelRef.substring('minecraft:'.length);
-    }
+    modelRef = stripMinecraftNamespace(modelRef);
     const resource = `models/${modelRef}.json`;
     const contents = await resourceLoader.getResourceString(resource);
     if (contents === undefined) {

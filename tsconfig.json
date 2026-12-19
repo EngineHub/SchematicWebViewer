@@ -6,6 +6,8 @@
         "outDir": "dist",
         "sourceMap": true,
         "moduleResolution": "bundler",
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
         "resolveJsonModule": true,
         "module": "esnext",
         "lib": ["esnext", "dom"],
