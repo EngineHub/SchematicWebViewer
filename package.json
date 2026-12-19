@@ -19,7 +19,7 @@
     "scripts": {
         "build": "yarn tsdown",
         "test": "echo \"Error: no test specified\" && exit 1",
-        "start": "yarn parcel test/test.html --port 3000 --host 0.0.0.0",
+        "start": "yarn vite test --host 0.0.0.0 --port 3000",
         "type-check": "yarn tsc --noEmit",
         "lint": "oxlint src/",
         "format": "oxfmt",
@@ -55,10 +55,10 @@
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
         "oxlint-tsgolint": "^7.1.2000",
-        "parcel": "^2.16.4",
         "pinst": "^3.0.0",
         "tsdown": "^0.23.11",
-        "typescript": "^7.1.2"
+        "typescript": "^7.1.2",
+        "vite": "^8.4.4"
     },
     "browserslist": [
         "last 1 Chrome version"

@@ -1,3 +1,5 @@
+import './polyfill.ts';
+
 import { createRendererAndLoad } from '../src/index.ts';
 
 const VILLAGE_SCHEM =
@@ -15,22 +17,20 @@ const NBT_STRUCT = `H4sIAAAAAAAAAM2bTYgcxxXHa/pjvrTSyvq0sbGFsIltYiPJJgGBWa12JUsg
 
 const CORS_ANYWHERE = 'https://corsanywhere.enginehub.org/';
 
-window.addEventListener('load', () => {
-    createRendererAndLoad(document.querySelector('#main')!, VILLAGE_SCHEM, {
-        renderArrow: false,
-        renderBars: false,
-        corsBypassUrl: CORS_ANYWHERE,
-        orbit: false
-    });
+createRendererAndLoad(document.querySelector('#main')!, VILLAGE_SCHEM, {
+    renderArrow: false,
+    renderBars: false,
+    corsBypassUrl: CORS_ANYWHERE,
+    orbit: false
+});
 
-    createRendererAndLoad(document.querySelector('#second')!, SPONGE_SCHEM_V3, {
-        corsBypassUrl: CORS_ANYWHERE,
-        renderArrow: true,
-        renderBars: true,
-        antialias: true,
-        size: {
-            width: 500,
-            height: 500
-        }
-    });
+createRendererAndLoad(document.querySelector('#second')!, SPONGE_SCHEM_V3, {
+    corsBypassUrl: CORS_ANYWHERE,
+    renderArrow: true,
+    renderBars: true,
+    antialias: true,
+    size: {
+        width: 500,
+        height: 500
+    }
 });

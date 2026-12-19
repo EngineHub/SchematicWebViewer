@@ -1,7 +1,6 @@
 node_modules/
 dist/
 .cache/
-.parcel-cache/
 
 .idea/
 *.iml
