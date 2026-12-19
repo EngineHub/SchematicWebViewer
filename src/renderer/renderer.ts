@@ -21,6 +21,7 @@ import { getModelLoader } from './model/loader.ts';
 import { loadBlockStateDefinition } from './model/parser.ts';
 import type { BlockModelData, ModelFace } from './model/types.ts';
 import { POSSIBLE_FACES } from './model/types.ts';
+import { normalizeResourceLocation } from './model/utils.ts';
 import { addArrowToScene, addBarsToScene } from './shapes.ts';
 import type { SchematicRenderOptions, SchematicHandles } from './types.ts';
 import {
@@ -173,7 +174,7 @@ export async function createRenderer(
     const blockModelLookup: Map<string, BlockModelData> = new Map();
 
     for (const block of loadedSchematic.blockTypes) {
-        if (INVISIBLE_BLOCKS.has(block.type)) {
+        if (INVISIBLE_BLOCKS.has(normalizeResourceLocation(block.type))) {
             continue;
         }
         const blockState = await loadBlockStateDefinition(
@@ -201,7 +202,10 @@ export async function createRenderer(
         const { x, y, z } = pos;
         const block = loadedSchematic.getBlock(pos);
 
-        if (!block || INVISIBLE_BLOCKS.has(block.type)) {
+        if (
+            !block ||
+            INVISIBLE_BLOCKS.has(normalizeResourceLocation(block.type))
+        ) {
             continue;
         }
 
@@ -220,7 +224,12 @@ export async function createRenderer(
             neighborPos.z = z + faceOffset[2];
             const offBlock = loadedSchematic.getBlock(neighborPos);
 
-            if (!offBlock || NON_OCCLUDING_BLOCKS.has(offBlock.type)) {
+            if (
+                !offBlock ||
+                NON_OCCLUDING_BLOCKS.has(
+                    normalizeResourceLocation(offBlock.type)
+                )
+            ) {
                 anyVisible = true;
                 continue;
             }

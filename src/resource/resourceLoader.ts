@@ -47,6 +47,15 @@ async function loadZip(jarUrl: string | string[]) {
     }
 }
 
+function getAssetPath(name: string): string {
+    const namespaceSeparator = name.indexOf(':');
+    if (namespaceSeparator === -1) {
+        return `assets/minecraft/${name}`;
+    }
+
+    return `assets/${name.slice(0, namespaceSeparator)}/${name.slice(namespaceSeparator + 1)}`;
+}
+
 export async function getResourceLoader(
     jarUrl: string | string[]
 ): Promise<ResourceLoader> {
@@ -63,16 +72,14 @@ export async function getResourceLoader(
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile
-                        .file(`assets/minecraft/${name}`)
+                        .file(getAssetPath(name))
                         ?.async('blob');
                     if (data) {
                         break;
                     }
                 }
             } else {
-                data = await zip
-                    .file(`assets/minecraft/${name}`)
-                    ?.async('blob');
+                data = await zip.file(getAssetPath(name))?.async('blob');
             }
             if (!data) {
                 blobCache.set(name, undefined);
@@ -92,16 +99,14 @@ export async function getResourceLoader(
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile
-                        .file(`assets/minecraft/${name}`)
+                        .file(getAssetPath(name))
                         ?.async('string');
                     if (data) {
                         break;
                     }
                 }
             } else {
-                data = await zip
-                    .file(`assets/minecraft/${name}`)
-                    ?.async('string');
+                data = await zip.file(getAssetPath(name))?.async('string');
             }
             stringCache.set(name, data);
             return data;

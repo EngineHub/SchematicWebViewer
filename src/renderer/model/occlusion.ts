@@ -9,7 +9,7 @@ import type {
     Vector
 } from './types.ts';
 import { POSSIBLE_FACES } from './types.ts';
-import { resolveTexture, stripMinecraftNamespace } from './utils.ts';
+import { getNamespacedResourcePath, resolveTexture } from './utils.ts';
 
 type FaceCoverage = Record<ModelFace, Uint8Array>;
 type TextureAlphaModeReader = (url: string) => Promise<TextureAlphaMode>;
@@ -115,7 +115,7 @@ async function getHolderCoverage(
                 holder.model
             );
             const textureUrl = await resourceLoader.getResourceBlob(
-                `textures/${stripMinecraftNamespace(texture)}.png`
+                getNamespacedResourcePath('textures', texture, '.png')
             );
             if (
                 !textureUrl ||

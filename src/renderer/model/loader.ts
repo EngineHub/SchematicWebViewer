@@ -52,10 +52,12 @@ import { POSSIBLE_FACES } from './types.ts';
 import {
     getBlockModelData,
     getDefaultModelFaceUV,
+    getNamespacedResourcePath,
     getModelOption,
+    normalizeResourceLocation,
     normalizeModelCoordinate,
-    resolveTexture,
-    stripMinecraftNamespace
+    parseResourceLocation,
+    resolveTexture
 } from './utils.ts';
 
 function needsAlphaBlending(mesh: Mesh): boolean {
@@ -133,7 +135,7 @@ export function getModelLoader(
             rotation = undefined;
         }
 
-        tex = stripMinecraftNamespace(tex);
+        tex = normalizeResourceLocation(tex);
         const cacheKey = `${tex}_rot=${rotation}_shade=${shade}`;
 
         // TODO - Determine if there's a better way to handle this other than manually caching.
@@ -144,7 +146,7 @@ export function getModelLoader(
 
         const materialPromise = (async () => {
             const blob = await resourceLoader.getResourceBlob(
-                `textures/${tex}.png`
+                getNamespacedResourcePath('textures', tex, '.png')
             );
             if (blob === undefined) {
                 console.log(tex);
@@ -157,7 +159,11 @@ export function getModelLoader(
             try {
                 const animationMetadata =
                     await resourceLoader.getResourceString(
-                        `textures/${tex}.png.mcmeta`
+                        getNamespacedResourcePath(
+                            'textures',
+                            tex,
+                            '.png.mcmeta'
+                        )
                     );
                 let alphaMode: TextureAlphaMode;
                 let texture: Texture;
@@ -351,7 +357,12 @@ export function getModelLoader(
             const modelHolder = data.holders[modelIndex];
             const model = await loadModel(modelHolder.model, resourceLoader);
 
-            if (block.type === 'water' || block.type === 'lava') {
+            const blockLocation = parseResourceLocation(block.type);
+            if (
+                blockLocation.namespace === 'minecraft' &&
+                (blockLocation.path === 'water' ||
+                    blockLocation.path === 'lava')
+            ) {
                 // These blocks are not rendered via models, so handle specially.
                 if (!model.textures?.particle) {
                     throw new Error(
@@ -455,13 +466,18 @@ export function getModelLoader(
                             return WHITE_COLOR;
                         }
                         let color: Color4;
+                        const location = normalizeResourceLocation(tex);
                         if (faceData.tintindex !== undefined) {
                             color = TINT_COLOR;
                             hasColor = true;
-                        } else if (tex.startsWith('block/water_')) {
+                        } else if (
+                            location.startsWith('minecraft:block/water_')
+                        ) {
                             color = WATER_COLOR;
                             hasColor = true;
-                        } else if (tex.startsWith('block/lava_')) {
+                        } else if (
+                            location.startsWith('minecraft:block/lava_')
+                        ) {
                             color = LAVA_COLOR;
                             hasColor = true;
                         } else {

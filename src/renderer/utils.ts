@@ -5,6 +5,7 @@ import { decode } from '@enginehub/nbt-ts';
 import type { Block } from '@enginehub/schematicjs';
 
 import type { Faces, Vector } from './model/types.ts';
+import { normalizeResourceLocation } from './model/utils.ts';
 import NonOccludingBlocks from './nonOccluding.json';
 
 const FACE_TO_FACING_VECTOR: Record<Faces, Vector> = {
@@ -25,29 +26,27 @@ export function faceToFacingVector(face: Faces): Vector {
     return vec;
 }
 
-export const INVISIBLE_BLOCKS = new Set([
-    'air',
-    'cave_air',
-    'void_air',
-    'structure_void',
-    'barrier',
-    'light'
-]);
+export const INVISIBLE_BLOCKS = new Set(
+    ['air', 'cave_air', 'void_air', 'structure_void', 'barrier', 'light'].map(
+        normalizeResourceLocation
+    )
+);
 
 export const NON_OCCLUDING_BLOCKS = new Set([
     ...INVISIBLE_BLOCKS,
-    ...NonOccludingBlocks
+    ...NonOccludingBlocks.map(normalizeResourceLocation)
 ]);
 
 export function blockKey(block: Block): string {
+    const type = normalizeResourceLocation(block.type);
     const props = block.properties ?? {};
     const keys = Object.keys(props);
     if (keys.length === 0) {
-        return block.type;
+        return type;
     }
 
     keys.sort();
-    let out = block.type + '[';
+    let out = type + '[';
     for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
         if (i > 0) {

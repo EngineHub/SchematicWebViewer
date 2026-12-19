@@ -39,10 +39,33 @@ export function getDefaultModelFaceUV(
     }
 }
 
-export function stripMinecraftNamespace(ref: string): string {
-    return ref.startsWith('minecraft:')
-        ? ref.substring('minecraft:'.length)
-        : ref;
+export function parseResourceLocation(ref: string): {
+    namespace: string;
+    path: string;
+} {
+    const namespaceSeparator = ref.indexOf(':');
+    if (namespaceSeparator === -1) {
+        return { namespace: 'minecraft', path: ref };
+    }
+
+    return {
+        namespace: ref.slice(0, namespaceSeparator),
+        path: ref.slice(namespaceSeparator + 1)
+    };
+}
+
+export function normalizeResourceLocation(ref: string): string {
+    const { namespace, path } = parseResourceLocation(ref);
+    return `${namespace}:${path}`;
+}
+
+export function getNamespacedResourcePath(
+    directory: string,
+    ref: string,
+    extension: string
+): string {
+    const { namespace, path } = parseResourceLocation(ref);
+    return `${namespace}:${directory}/${path}${extension}`;
 }
 
 export function resolveTexture(

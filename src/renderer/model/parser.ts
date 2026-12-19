@@ -2,13 +2,13 @@ import deepmerge from 'deepmerge';
 
 import type { ResourceLoader } from '../../resource/resourceLoader.ts';
 import type { BlockModel, BlockStateDefinition } from './types.ts';
-import { stripMinecraftNamespace } from './utils.ts';
+import { getNamespacedResourcePath } from './utils.ts';
 
 export async function loadBlockStateDefinition(
     block: string,
     resourceLoader: ResourceLoader
 ): Promise<BlockStateDefinition> {
-    const resource = `blockstates/${block}.json`;
+    const resource = getNamespacedResourcePath('blockstates', block, '.json');
     const contents = await resourceLoader.getResourceString(resource);
     if (contents === undefined) {
         throw new Error(`Missing blockstate resource: ${resource}`);
@@ -20,8 +20,7 @@ export async function loadModel(
     modelRef: string,
     resourceLoader: ResourceLoader
 ): Promise<BlockModel> {
-    modelRef = stripMinecraftNamespace(modelRef);
-    const resource = `models/${modelRef}.json`;
+    const resource = getNamespacedResourcePath('models', modelRef, '.json');
     const contents = await resourceLoader.getResourceString(resource);
     if (contents === undefined) {
         throw new Error(`Missing model resource: ${resource}`);
