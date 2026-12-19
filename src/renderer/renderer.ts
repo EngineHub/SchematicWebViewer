@@ -313,9 +313,6 @@ export async function createRenderer(
     }
 
     return {
-        resize(size: number): void {
-            engine.setSize(size, size);
-        },
         setSize(width: number, height: number): void {
             engine.setSize(width, height);
         },
