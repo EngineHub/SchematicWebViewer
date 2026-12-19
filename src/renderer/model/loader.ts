@@ -70,8 +70,8 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         tex: string,
         scene: Scene,
         rotation?: number,
-        transparent?: boolean
-    ): Promise<Material> {
+        transparent = false
+    ): Promise<Material | undefined> {
         // Normalise values for better caching.
         if (rotation === 0) {
             rotation = undefined;
@@ -135,7 +135,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
             : new Set(Object.keys(block.properties));
         const variantName = Object.keys(block.properties)
             .sort()
-            .reduce((a, b) => {
+            .reduce<string[]>((a, b) => {
                 if (!validVariantProperties.has(b)) {
                     return a;
                 }
@@ -242,8 +242,8 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         block: Block,
         scene: Scene
     ) => {
-        if (modelCache.has(data.name)) {
-            const cachedGroup = modelCache.get(data.name);
+        const cachedGroup = modelCache.get(data.name);
+        if (cachedGroup) {
             const instances = new Array<InstancedMesh>(cachedGroup.length);
             const instanceNamePrefix = `${data.name}-`;
 
@@ -266,7 +266,13 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
             const model = await loadModel(modelHolder.model, resourceLoader);
             const resolveTexture = (ref: string) => {
                 while (ref.startsWith('#')) {
-                    ref = model.textures[ref.substring(1)];
+                    const texture = model.textures?.[ref.substring(1)];
+                    if (texture === undefined) {
+                        throw new Error(
+                            `Missing texture reference ${ref} in model ${modelHolder.model}`
+                        );
+                    }
+                    ref = texture;
                 }
 
                 return ref;
@@ -274,6 +280,11 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
 
             if (block.type === 'water' || block.type === 'lava') {
                 // These blocks are not rendered via models, so handle specially.
+                if (!model.textures?.particle) {
+                    throw new Error(
+                        `Missing particle texture in model ${modelHolder.model}`
+                    );
+                }
                 model.textures['all'] = model.textures.particle;
                 const temporaryModel = deepmerge(
                     await loadModel('block/cube_all', resourceLoader),
@@ -285,7 +296,10 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
 
             if (model.elements) {
                 for (const element of model.elements) {
-                    if (Object.keys(element.faces).length === 0) {
+                    if (
+                        !element.faces ||
+                        Object.keys(element.faces).length === 0
+                    ) {
                         continue;
                     }
 
@@ -309,17 +323,17 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                         element.to[2] - element.from[2]
                     ];
 
-                    const colours = [];
-                    const uvs = [];
+                    const colours: Color4[] = [];
+                    const uvs: Vector4[] = [];
                     let hasColor = false;
-                    let subMaterials: Material[] = [];
+                    const subMaterials: (Material | undefined)[] = [];
 
                     for (const face of POSSIBLE_FACES) {
                         const faceData = element.faces[face];
                         if (!faceData) {
                             subMaterials.push(undefined);
-                            colours.push(undefined);
-                            uvs.push(undefined);
+                            colours.push(new Color4(1, 1, 1, 1));
+                            uvs.push(new Vector4(0, 0, 1, 1));
                             continue;
                         }
                         const tex = resolveTexture(faceData.texture);
@@ -337,15 +351,16 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                         let color: Color4;
                         if (faceData.tintindex !== undefined) {
                             color = TINT_COLOR;
+                            hasColor = true;
                         } else if (tex.startsWith('block/water_')) {
                             color = WATER_COLOR;
+                            hasColor = true;
                         } else if (tex.startsWith('block/lava_')) {
                             color = LAVA_COLOR;
+                            hasColor = true;
                         } else {
-                            colours.push(undefined);
-                            continue;
+                            color = new Color4(1, 1, 1, 1);
                         }
-                        hasColor = true;
                         colours.push(color);
 
                         if (!faceData.uv) {
@@ -397,32 +412,35 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     }
                     box.subMeshes = subMeshes;
                     // Remove the undefined ones.
-                    subMaterials = subMaterials.filter(mat => mat);
+                    const materials = subMaterials.filter(
+                        mat => mat !== undefined
+                    );
 
                     // If we're a list of the same material, just use that.
-                    if (subMaterials.length > 1) {
-                        const testMaterial = subMaterials[0];
+                    if (materials.length > 1) {
+                        const testMaterial = materials[0];
                         let allMatch = true;
-                        for (let i = 1; i < subMaterials.length; i++) {
-                            if (subMaterials[i] !== testMaterial) {
+                        for (let i = 1; i < materials.length; i++) {
+                            if (materials[i] !== testMaterial) {
                                 allMatch = false;
                                 break;
                             }
                         }
                         if (allMatch) {
-                            subMaterials = [testMaterial];
+                            materials.splice(1);
                         }
                     }
 
-                    let material: Material = undefined;
-                    if (subMaterials.length > 1) {
-                        material = new MultiMaterial(
+                    let material: Material;
+                    if (materials.length > 1) {
+                        const multiMaterial = new MultiMaterial(
                             `${data.name}-${modelIndex}`,
                             scene
                         );
-                        (material as MultiMaterial).subMaterials = subMaterials;
-                    } else if (subMaterials.length === 1) {
-                        material = subMaterials[0];
+                        multiMaterial.subMaterials = materials;
+                        material = multiMaterial;
+                    } else if (materials.length === 1) {
+                        material = materials[0];
                     } else {
                         continue;
                     }

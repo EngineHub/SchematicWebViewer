@@ -56,11 +56,13 @@ async function getClientJarUrlDefault({
     dataVersion,
     corsBypassUrl
 }: GetClientJarUrlProps): Promise<string> {
-    const versionManifestFile = dataVersion
-        ? await (
-              await fetch(`${corsBypassUrl}${CASSETTE_DECK_URL}${dataVersion}`)
-          ).json()
-        : undefined;
+    if (corsBypassUrl === undefined) {
+        throw new Error('corsBypassUrl is required');
+    }
+
+    const versionManifestFile = await (
+        await fetch(`${corsBypassUrl}${CASSETTE_DECK_URL}${dataVersion}`)
+    ).json();
 
     return `${corsBypassUrl}${
         versionManifestFile?.[0]?.clientJarUrl ?? URL_1_13
@@ -256,7 +258,7 @@ export async function renderSchematic(
     scene.createOrUpdateSelectionOctree();
     scene.freezeMaterials();
     if (debug) {
-        scene.debugLayer.show();
+        await scene.debugLayer.show();
     }
     blockModelLookup.clear();
     resourceLoader.clearCache();

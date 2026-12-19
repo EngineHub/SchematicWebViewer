@@ -1,9 +1,10 @@
 {
     "include": ["src/**/*"],
     "compilerOptions": {
+        "rootDir": "src",
+        "strict": true,
         "outDir": "dist",
         "sourceMap": true,
-        "esModuleInterop": true,
         "moduleResolution": "bundler",
         "resolveJsonModule": true,
         "module": "esnext",
@@ -12,6 +13,5 @@
         "declaration": true,
         "isolatedModules": true
     },
-    "exclude": ["node_modules", "dist"],
-    "types": ["babylonjs"]
+    "exclude": ["node_modules", "dist"]
 }

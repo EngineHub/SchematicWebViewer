@@ -51,22 +51,22 @@ export interface BlockModel {
     };
     textures?: {
         particle?: string;
-        [texture: string]: string;
+        [texture: string]: string | undefined;
     };
-    elements: {
-        from?: Vector;
-        to?: Vector;
+    elements?: {
+        from: Vector;
+        to: Vector;
         rotation?: {
-            origin?: Vector;
-            axis?: 'x' | 'y' | 'z';
-            angle?: number;
+            origin: Vector;
+            axis: 'x' | 'y' | 'z';
+            angle: number;
             rescale?: boolean;
         };
         shade?: boolean;
         faces?: {
-            [face in Faces]: {
+            [face in Faces]?: {
                 uv?: [number, number, number, number];
-                texture?: string;
+                texture: string;
                 cullface?: Faces;
                 rotation?: number;
                 tintindex?: number;

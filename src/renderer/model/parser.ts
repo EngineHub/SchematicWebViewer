@@ -7,9 +7,12 @@ export async function loadBlockStateDefinition(
     block: string,
     resourceLoader: ResourceLoader
 ): Promise<BlockStateDefinition> {
-    return JSON.parse(
-        await resourceLoader.getResourceString(`blockstates/${block}.json`)
-    ) as BlockStateDefinition;
+    const resource = `blockstates/${block}.json`;
+    const contents = await resourceLoader.getResourceString(resource);
+    if (contents === undefined) {
+        throw new Error(`Missing blockstate resource: ${resource}`);
+    }
+    return JSON.parse(contents) as BlockStateDefinition;
 }
 
 export async function loadModel(
@@ -19,9 +22,12 @@ export async function loadModel(
     if (modelRef.startsWith('minecraft:')) {
         modelRef = modelRef.substring('minecraft:'.length);
     }
-    let model = JSON.parse(
-        await resourceLoader.getResourceString(`models/${modelRef}.json`)
-    ) as BlockModel;
+    const resource = `models/${modelRef}.json`;
+    const contents = await resourceLoader.getResourceString(resource);
+    if (contents === undefined) {
+        throw new Error(`Missing model resource: ${resource}`);
+    }
+    let model = JSON.parse(contents) as BlockModel;
 
     if (model.parent) {
         const parent = await loadModel(model.parent, resourceLoader);

@@ -1,4 +1,4 @@
 {
-    "*.{ts,mts,js,mjs}": ["eslint --cache --fix", "oxfmt"],
+    "*.{ts,mts,js,mjs}": ["oxlint --fix", "oxfmt"],
     "*.{html,css,json}": ["oxfmt"]
 }

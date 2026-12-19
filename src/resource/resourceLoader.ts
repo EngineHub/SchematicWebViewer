@@ -1,8 +1,8 @@
 import JSZip from 'jszip';
 
 export interface ResourceLoader {
-    getResourceBlob: (name: string) => Promise<string> | undefined;
-    getResourceString: (name: string) => Promise<string> | undefined;
+    getResourceBlob: (name: string) => Promise<string | undefined>;
+    getResourceString: (name: string) => Promise<string | undefined>;
     clearCache: () => void;
 }
 
@@ -29,14 +29,14 @@ export async function getResourceLoader(
 ): Promise<ResourceLoader> {
     const zip = await loadZip(jarUrl);
 
-    const stringCache: Map<string, string> = new Map();
-    const blobCache: Map<string, string> = new Map();
+    const stringCache = new Map<string, string | undefined>();
+    const blobCache = new Map<string, string | undefined>();
 
     const getResourceBlob = async (name: string) => {
         if (blobCache.has(name)) {
             return blobCache.get(name);
         } else {
-            let data: Blob;
+            let data: Blob | undefined;
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile
@@ -65,7 +65,7 @@ export async function getResourceLoader(
         if (stringCache.has(name)) {
             return stringCache.get(name);
         } else {
-            let data: string;
+            let data: string | undefined;
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile

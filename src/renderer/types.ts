@@ -31,8 +31,8 @@ export interface SchematicHandles {
 }
 
 export interface GetClientJarUrlProps {
-    dataVersion: number;
-    corsBypassUrl: string;
+    dataVersion?: number;
+    corsBypassUrl?: string;
 }
 
 export interface SchematicRenderOptions {
