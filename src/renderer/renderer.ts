@@ -84,14 +84,7 @@ export async function createRenderer(
         powerPreference: 'high-performance'
     });
     if (size) {
-        if (typeof size === 'number') {
-            engine.setSize(size, size);
-            console.warn(
-                'Usage of deprecated `size: number` property in Schematic renderer.'
-            );
-        } else {
-            engine.setSize(size.width, size.height);
-        }
+        engine.setSize(size.width, size.height);
     }
 
     const scene = new Scene(engine, {

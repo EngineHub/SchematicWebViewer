@@ -64,9 +64,9 @@ The final argument is an options object that allows configuring various settings
 ```typescript
 interface SchematicRenderOptions {
     /**
-     * Usage as number is deprecated and will be removed
+     * The size of the rendering surface
      */
-    size?: number | { width: number; height: number };
+    size?: { width: number; height: number };
     /**
      * A url of a cors-anywhere instance to allow access to MC server jars. Required by the default `getClientJarUrl` function
      */

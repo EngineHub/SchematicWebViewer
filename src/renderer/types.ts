@@ -2,10 +2,6 @@ import type { Engine } from '@babylonjs/core';
 
 export interface SchematicHandles {
     /**
-     * @deprecated Use #setSize
-     */
-    resize(size: number): void;
-    /**
      * Set the size of the renderer.
      *
      * @param width The width
@@ -40,9 +36,9 @@ export type TextureFiltering = 'nearest' | 'linear';
 
 export interface SchematicRenderOptions {
     /**
-     * Usage as number is deprecated and will be removed
+     * The size of the rendering surface
      */
-    size?: number | { width: number; height: number };
+    size?: { width: number; height: number };
     /**
      * A url of a cors-anywhere instance to allow access to MC server jars. Required by the default `getClientJarUrl` function
      */
