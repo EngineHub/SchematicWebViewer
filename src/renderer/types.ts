@@ -25,7 +25,8 @@ export interface SchematicHandles {
     /**
      * Gets the internal BabylonJS engine.
      *
-     * Note: This method is provided for advanced use cases and should not be used in most cases.
+     * Note: This method is provided for advanced use cases and should not be used in most cases. We make no guarantees about API stability of the underlying BabylonJS engine.
+     * Babylon versions are not part of our API surface.
      */
     getEngine(): Engine;
 }

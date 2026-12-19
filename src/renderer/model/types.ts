@@ -24,6 +24,7 @@ export interface ModelLoader {
 export interface BiomeTintColors {
     grass: Color4;
     foliage: Color4;
+    dryFoliage: Color4;
     water: Color4;
 }
 

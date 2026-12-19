@@ -63,17 +63,27 @@ import {
 const DEFAULT_BIOME_TINT_COLORS = {
     grass: TINT_COLOR,
     foliage: TINT_COLOR,
+    dryFoliage: WHITE_COLOR,
     water: WATER_COLOR
 };
 
 function getModelTintKey(colors: {
     grass: Color4;
     foliage: Color4;
+    dryFoliage: Color4;
     water: Color4;
 }): string {
-    return [colors.grass, colors.foliage, colors.water]
+    return [colors.grass, colors.foliage, colors.dryFoliage, colors.water]
         .flatMap(color => [color.r, color.g, color.b, color.a])
         .join(',');
+}
+
+function usesDryFoliageTint(blockType: string, texture: string): boolean {
+    const blockPath = parseResourceLocation(blockType).path;
+    const texturePath = parseResourceLocation(texture).path;
+    return [blockPath, texturePath].some(
+        path => path.includes('leaf_litter') || path.includes('dry_foliage')
+    );
 }
 
 function usesFoliageTint(blockType: string, texture: string): boolean {
@@ -505,9 +515,14 @@ export function getModelLoader(
                             color = LAVA_COLOR;
                             hasColor = true;
                         } else if (faceData.tintindex !== undefined) {
-                            color = usesFoliageTint(block.type, tex)
-                                ? biomeTintColors.foliage
-                                : biomeTintColors.grass;
+                            if (usesDryFoliageTint(block.type, tex)) {
+                                color = biomeTintColors.dryFoliage;
+                            } else if (usesFoliageTint(block.type, tex)) {
+                                color = biomeTintColors.foliage;
+                            } else {
+                                color = biomeTintColors.grass;
+                            }
+
                             hasColor = true;
                         } else {
                             color = WHITE_COLOR;

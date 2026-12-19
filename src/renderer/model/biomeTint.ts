@@ -3,7 +3,7 @@ import { Color4 } from '@babylonjs/core';
 import type { Biome } from '@enginehub/schematicjs';
 
 import type { ResourceLoader } from '../../resource/resourceLoader.ts';
-import { TINT_COLOR, WATER_COLOR } from './constants.ts';
+import { TINT_COLOR, WATER_COLOR, WHITE_COLOR } from './constants.ts';
 import { loadTextureImage } from './texture.ts';
 import type { BiomeTintColors } from './types.ts';
 import {
@@ -17,11 +17,27 @@ interface ColorMap {
     data: Uint8ClampedArray;
 }
 
+type GrassColorModifier = (color: Color4) => Color4;
+
 function colorFromRgb(r: number, g: number, b: number): Color4 {
     return new Color4(r / 255, g / 255, b / 255, 1);
 }
 
-function colorFromPackedRgb(value: unknown): Color4 | undefined {
+function colorFromRgbValue(value: unknown): Color4 | undefined {
+    if (
+        Array.isArray(value) &&
+        value.length === 3 &&
+        value.every(
+            component =>
+                typeof component === 'number' &&
+                Number.isFinite(component) &&
+                component >= 0 &&
+                component <= 1
+        )
+    ) {
+        return new Color4(value[0], value[1], value[2], 1);
+    }
+
     let packedRgb: number;
     if (typeof value === 'string') {
         if (!/^#[0-9a-f]{6}$/i.test(value)) {
@@ -45,6 +61,17 @@ function colorFromPackedRgb(value: unknown): Color4 | undefined {
         packedRgb & 0xff
     );
 }
+
+const GRASS_COLOR_MODIFIERS: Readonly<Record<string, GrassColorModifier>> = {
+    none: color => color.clone(),
+    dark_forest: color =>
+        colorFromRgb(
+            Math.floor((color.r * 255) / 2),
+            Math.floor((color.g * 255) / 2),
+            Math.floor((color.b * 255) / 2)
+        ),
+    swamp: () => colorFromRgb(0x6a, 0x70, 0x39)
+};
 
 function sampleColorMap(
     colorMap: ColorMap | undefined,
@@ -75,6 +102,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createBiomeTintResolver(resourceLoader: ResourceLoader) {
     const biomeCache = new Map<string, Promise<BiomeTintColors>>();
     const colorMapCache = new Map<string, Promise<ColorMap | undefined>>();
+
+    function getFallbackTintColors(): BiomeTintColors {
+        return {
+            grass: TINT_COLOR.clone(),
+            foliage: TINT_COLOR.clone(),
+            dryFoliage: WHITE_COLOR.clone(),
+            water: WATER_COLOR.clone()
+        };
+    }
 
     function getColorMap(name: string): Promise<ColorMap | undefined> {
         const cached = colorMapCache.get(name);
@@ -136,11 +172,7 @@ export function createBiomeTintResolver(resourceLoader: ResourceLoader) {
         );
         const contents = await resourceLoader.getDataString(definitionPath);
         if (contents === undefined) {
-            return {
-                grass: TINT_COLOR.clone(),
-                foliage: TINT_COLOR.clone(),
-                water: WATER_COLOR.clone()
-            };
+            return getFallbackTintColors();
         }
 
         const parsed: unknown = JSON.parse(contents);
@@ -155,41 +187,42 @@ export function createBiomeTintResolver(resourceLoader: ResourceLoader) {
         const downfall =
             typeof parsed.downfall === 'number' ? parsed.downfall : 0.4;
 
-        const explicitGrass = colorFromPackedRgb(effects.grass_color);
-        const explicitFoliage = colorFromPackedRgb(effects.foliage_color);
-        const hasSwampGrassModifier = effects.grass_color_modifier === 'swamp';
-        const [grassMap, foliageMap] = await Promise.all([
-            explicitGrass || hasSwampGrassModifier
-                ? undefined
-                : getColorMap('grass'),
-            explicitFoliage ? undefined : getColorMap('foliage')
+        const explicitGrass = colorFromRgbValue(effects.grass_color);
+        const explicitFoliage = colorFromRgbValue(effects.foliage_color);
+        const explicitDryFoliage = colorFromRgbValue(effects.dry_foliage_color);
+        const [grassMap, foliageMap, dryFoliageMap] = await Promise.all([
+            explicitGrass ? undefined : getColorMap('grass'),
+            explicitFoliage ? undefined : getColorMap('foliage'),
+            explicitDryFoliage ? undefined : getColorMap('dry_foliage')
         ]);
 
+        const baseGrass =
+            explicitGrass ??
+            sampleColorMap(grassMap, temperature, downfall) ??
+            TINT_COLOR.clone();
+        const grassColorModifier =
+            typeof effects.grass_color_modifier === 'string'
+                ? GRASS_COLOR_MODIFIERS[effects.grass_color_modifier]
+                : undefined;
+
         return {
-            grass:
-                explicitGrass ??
-                (hasSwampGrassModifier
-                    ? colorFromRgb(0x6a, 0x70, 0x39)
-                    : undefined) ??
-                sampleColorMap(grassMap, temperature, downfall) ??
-                TINT_COLOR.clone(),
+            grass: grassColorModifier?.(baseGrass) ?? baseGrass,
             foliage:
                 explicitFoliage ??
                 sampleColorMap(foliageMap, temperature, downfall) ??
                 TINT_COLOR.clone(),
-            water:
-                colorFromPackedRgb(effects.water_color) ?? WATER_COLOR.clone()
+            dryFoliage:
+                explicitDryFoliage ??
+                sampleColorMap(dryFoliageMap, temperature, downfall) ??
+                WHITE_COLOR.clone(),
+            water: colorFromRgbValue(effects.water_color) ?? WATER_COLOR.clone()
         };
     }
 
     return {
         getTintColors(biome: Biome | undefined): Promise<BiomeTintColors> {
             if (!biome) {
-                return Promise.resolve({
-                    grass: TINT_COLOR.clone(),
-                    foliage: TINT_COLOR.clone(),
-                    water: WATER_COLOR.clone()
-                });
+                return Promise.resolve(getFallbackTintColors());
             }
 
             const biomeId = normalizeResourceLocation(biome.type);
@@ -205,6 +238,7 @@ export function createBiomeTintResolver(resourceLoader: ResourceLoader) {
                     biomeCache.delete(biomeId);
                 }
             });
+
             return result;
         }
     };
