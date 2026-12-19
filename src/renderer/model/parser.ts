@@ -4,6 +4,11 @@ import type { ResourceLoader } from '../../resource/resourceLoader.ts';
 import type { BlockModel, BlockStateDefinition } from './types.ts';
 import { getNamespacedResourcePath } from './utils.ts';
 
+const modelCacheByResourceLoader = new WeakMap<
+    ResourceLoader,
+    Map<string, Promise<BlockModel>>
+>();
+
 export async function loadBlockStateDefinition(
     block: string,
     resourceLoader: ResourceLoader
@@ -20,21 +25,52 @@ export async function loadModel(
     modelRef: string,
     resourceLoader: ResourceLoader
 ): Promise<BlockModel> {
-    const resource = getNamespacedResourcePath('models', modelRef, '.json');
-    const contents = await resourceLoader.getResourceString(resource);
-    if (contents === undefined) {
-        throw new Error(`Missing model resource: ${resource}`);
+    let cache = modelCacheByResourceLoader.get(resourceLoader);
+    if (!cache) {
+        cache = new Map();
+        modelCacheByResourceLoader.set(resourceLoader, cache);
     }
-    let model = JSON.parse(contents) as BlockModel;
 
-    if (model.parent) {
-        const parent = await loadModel(model.parent, resourceLoader);
-        if (model['elements'] && parent['elements']) {
-            delete parent['elements'];
+    const getCachedModel = (resourceName: string): Promise<BlockModel> => {
+        const modelResource = getNamespacedResourcePath(
+            'models',
+            resourceName,
+            '.json'
+        );
+        const cached = cache.get(modelResource);
+        if (cached) {
+            return cached;
         }
-        model = deepmerge(parent, model);
-        delete model.parent;
-    }
 
-    return model;
+        const result = (async () => {
+            const contents =
+                await resourceLoader.getResourceString(modelResource);
+            if (contents === undefined) {
+                throw new Error(`Missing model resource: ${modelResource}`);
+            }
+
+            let model = JSON.parse(contents) as BlockModel;
+            if (model.parent) {
+                const parent = await getCachedModel(model.parent);
+                const parentModel = { ...parent };
+                if (model.elements && parentModel.elements) {
+                    delete parentModel.elements;
+                }
+                model = deepmerge(parentModel, model);
+                delete model.parent;
+            }
+
+            return model;
+        })();
+        cache.set(modelResource, result);
+        result.catch(() => {
+            if (cache.get(modelResource) === result) {
+                cache.delete(modelResource);
+            }
+        });
+        return result;
+    };
+
+    // Callers may normalize and edit models while building meshes.
+    return deepmerge(await getCachedModel(modelRef), {});
 }

@@ -62,14 +62,17 @@ export async function getResourceLoader(
 ): Promise<ResourceLoader> {
     const zip = await loadZip(jarUrl);
 
-    const stringCache = new Map<string, string | undefined>();
-    const dataStringCache = new Map<string, string | undefined>();
-    const blobCache = new Map<string, string | undefined>();
+    const stringCache = new Map<string, Promise<string | undefined>>();
+    const dataStringCache = new Map<string, Promise<string | undefined>>();
+    const blobCache = new Map<string, Promise<string | undefined>>();
 
-    const getResourceBlob = async (name: string) => {
-        if (blobCache.has(name)) {
-            return blobCache.get(name);
-        } else {
+    const getResourceBlob = (name: string) => {
+        const cached = blobCache.get(name);
+        if (cached) {
+            return cached;
+        }
+
+        const result = (async () => {
             let data: Blob | undefined;
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
@@ -86,19 +89,26 @@ export async function getResourceLoader(
                     ?.async('blob');
             }
             if (!data) {
-                blobCache.set(name, undefined);
                 return undefined;
             }
-            const url = URL.createObjectURL(data);
-            blobCache.set(name, url);
-            return url;
-        }
+            return URL.createObjectURL(data);
+        })();
+        blobCache.set(name, result);
+        result.catch(() => {
+            if (blobCache.get(name) === result) {
+                blobCache.delete(name);
+            }
+        });
+        return result;
     };
 
-    const getResourceString = async (name: string) => {
-        if (stringCache.has(name)) {
-            return stringCache.get(name);
-        } else {
+    const getResourceString = (name: string) => {
+        const cached = stringCache.get(name);
+        if (cached) {
+            return cached;
+        }
+
+        const result = (async () => {
             let data: string | undefined;
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
@@ -114,33 +124,48 @@ export async function getResourceLoader(
                     .file(getNamespacedPath('assets', name))
                     ?.async('string');
             }
-            stringCache.set(name, data);
             return data;
-        }
+        })();
+        stringCache.set(name, result);
+        result.catch(() => {
+            if (stringCache.get(name) === result) {
+                stringCache.delete(name);
+            }
+        });
+        return result;
     };
 
-    const getDataString = async (name: string) => {
-        if (dataStringCache.has(name)) {
-            return dataStringCache.get(name);
+    const getDataString = (name: string) => {
+        const cached = dataStringCache.get(name);
+        if (cached) {
+            return cached;
         }
 
-        let data: string | undefined;
-        if (Array.isArray(zip)) {
-            for (const zipFile of zip) {
-                data = await zipFile
+        const result = (async () => {
+            let data: string | undefined;
+            if (Array.isArray(zip)) {
+                for (const zipFile of zip) {
+                    data = await zipFile
+                        .file(getNamespacedPath('data', name))
+                        ?.async('string');
+                    if (data) {
+                        break;
+                    }
+                }
+            } else {
+                data = await zip
                     .file(getNamespacedPath('data', name))
                     ?.async('string');
-                if (data) {
-                    break;
-                }
             }
-        } else {
-            data = await zip
-                .file(getNamespacedPath('data', name))
-                ?.async('string');
-        }
-        dataStringCache.set(name, data);
-        return data;
+            return data;
+        })();
+        dataStringCache.set(name, result);
+        result.catch(() => {
+            if (dataStringCache.get(name) === result) {
+                dataStringCache.delete(name);
+            }
+        });
+        return result;
     };
 
     const clearCache = () => {

@@ -21,7 +21,11 @@ import {
 import { createBiomeTintResolver } from './model/biomeTint.ts';
 import { getModelLoader } from './model/loader.ts';
 import { loadBlockStateDefinition } from './model/parser.ts';
-import type { BlockModelData, ModelFace } from './model/types.ts';
+import type {
+    BlockModelData,
+    BlockStateDefinition,
+    ModelFace
+} from './model/types.ts';
 import { POSSIBLE_FACES } from './model/types.ts';
 import { normalizeResourceLocation } from './model/utils.ts';
 import { addArrowToScene, addBarsToScene } from './shapes.ts';
@@ -174,24 +178,47 @@ export async function createRenderer(
     const biomeTintResolver = createBiomeTintResolver(resourceLoader);
 
     const blockModelLookup: Map<string, BlockModelData> = new Map();
+    const blockStatePromises = new Map<string, Promise<BlockStateDefinition>>();
 
-    for (const block of loadedSchematic.blockTypes) {
-        if (INVISIBLE_BLOCKS.has(normalizeResourceLocation(block.type))) {
-            continue;
-        }
-        const blockState = await loadBlockStateDefinition(
-            block.type,
-            resourceLoader
-        );
-        const blockModelData = modelLoader.getBlockModelData(block, blockState);
+    await Promise.all(
+        loadedSchematic.blockTypes.map(async block => {
+            const normalizedType = normalizeResourceLocation(block.type);
+            if (INVISIBLE_BLOCKS.has(normalizedType)) {
+                return;
+            }
 
-        if (!blockModelData.models.length) {
-            console.log(blockState);
-            continue;
-        }
+            let blockStatePromise = blockStatePromises.get(normalizedType);
+            if (!blockStatePromise) {
+                blockStatePromise = loadBlockStateDefinition(
+                    block.type,
+                    resourceLoader
+                );
+                blockStatePromises.set(normalizedType, blockStatePromise);
+            }
+            const blockState = await blockStatePromise;
+            const blockModelData = modelLoader.getBlockModelData(
+                block,
+                blockState
+            );
 
-        blockModelLookup.set(blockKey(block), blockModelData);
-    }
+            if (!blockModelData.models.length) {
+                console.log(blockState);
+                return;
+            }
+
+            blockModelLookup.set(blockKey(block), blockModelData);
+        })
+    );
+
+    const occlusionByModel = new Map<BlockModelData, ReadonlySet<ModelFace>>();
+    await Promise.all(
+        [...new Set(blockModelLookup.values())].map(async modelData => {
+            occlusionByModel.set(
+                modelData,
+                await modelLoader.getOccludingFaces(modelData)
+            );
+        })
+    );
 
     const worldXBase = -worldWidth / 2 + 0.5;
     const worldYBase = -worldHeight / 2 + 0.5;
@@ -252,7 +279,11 @@ export async function createRenderer(
             }
 
             const neighborOccludingFaces =
-                await modelLoader.getOccludingFaces(neighborModelData);
+                occlusionByModel.get(neighborModelData);
+            if (!neighborOccludingFaces) {
+                anyVisible = true;
+                continue;
+            }
             if (neighborOccludingFaces.has(OPPOSITE_FACE[face])) {
                 occludedFaces.add(face);
             } else {
