@@ -333,6 +333,11 @@ export function getModelLoader(
                 const hasAlphaBlending = alphaMode === 'blend';
                 texture.hasAlpha = hasAlpha;
                 texture.isBlocking = false;
+                if (alphaMode === 'cutout') {
+                    // MSAA can sample outside a face's UV edge and wrap opaque pixels onto its transparent border.
+                    texture.wrapU = Texture.CLAMP_ADDRESSMODE;
+                    texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+                }
 
                 if (rotation) {
                     texture.wAng = rotation * DEG2RAD;
