@@ -1,4 +1,4 @@
-import type { AbstractMesh, Scene } from '@babylonjs/core';
+import type { AbstractMesh, Color4, Scene } from '@babylonjs/core';
 
 import type { Block } from '@enginehub/schematicjs';
 
@@ -16,8 +16,15 @@ export interface ModelLoader {
         data: BlockModelOption,
         block: Block,
         scene: Scene,
-        occludedFaces?: ReadonlySet<ModelFace>
+        occludedFaces?: ReadonlySet<ModelFace>,
+        biomeTintColors?: BiomeTintColors
     ) => Promise<AbstractMesh[]>;
+}
+
+export interface BiomeTintColors {
+    grass: Color4;
+    foliage: Color4;
+    water: Color4;
 }
 
 export interface BlockStateModelHolder {

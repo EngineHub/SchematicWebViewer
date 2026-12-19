@@ -17,6 +17,7 @@ import {
     getClientJarUrlDefault,
     getResourceLoader
 } from '../resource/resourceLoader.ts';
+import { createBiomeTintResolver } from './model/biomeTint.ts';
 import { getModelLoader } from './model/loader.ts';
 import { loadBlockStateDefinition } from './model/parser.ts';
 import type { BlockModelData, ModelFace } from './model/types.ts';
@@ -170,6 +171,7 @@ export async function createRenderer(
         textureFiltering,
         animatedTextures
     );
+    const biomeTintResolver = createBiomeTintResolver(resourceLoader);
 
     const blockModelLookup: Map<string, BlockModelData> = new Map();
 
@@ -216,6 +218,8 @@ export async function createRenderer(
 
         let anyVisible = false;
         const occludedFaces = new Set<ModelFace>();
+        const isWater =
+            normalizeResourceLocation(block.type) === 'minecraft:water';
 
         for (const face of POSSIBLE_FACES) {
             const faceOffset = faceToFacingVector(face);
@@ -223,13 +227,20 @@ export async function createRenderer(
             neighborPos.y = y + faceOffset[1];
             neighborPos.z = z + faceOffset[2];
             const offBlock = loadedSchematic.getBlock(neighborPos);
+            const offBlockNormalized = offBlock
+                ? normalizeResourceLocation(offBlock.type)
+                : null;
 
             if (
-                !offBlock ||
-                NON_OCCLUDING_BLOCKS.has(
-                    normalizeResourceLocation(offBlock.type)
-                )
+                isWater &&
+                offBlock &&
+                offBlockNormalized === 'minecraft:water'
             ) {
+                occludedFaces.add(face);
+                continue;
+            }
+
+            if (!offBlock || NON_OCCLUDING_BLOCKS.has(offBlockNormalized!)) {
                 anyVisible = true;
                 continue;
             }
@@ -254,12 +265,16 @@ export async function createRenderer(
         }
 
         const option = modelLoader.getModelOption(modelData);
+        const biomeTintColors = await biomeTintResolver.getTintColors(
+            loadedSchematic.getBiome(pos)
+        );
 
         const meshes = await modelLoader.getModel(
             option,
             block,
             scene,
-            occludedFaces
+            occludedFaces,
+            biomeTintColors
         );
         for (const mesh of meshes) {
             if (!mesh) {

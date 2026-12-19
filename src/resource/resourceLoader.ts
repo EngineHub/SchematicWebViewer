@@ -26,6 +26,7 @@ export async function getClientJarUrlDefault({
 export interface ResourceLoader {
     getResourceBlob: (name: string) => Promise<string | undefined>;
     getResourceString: (name: string) => Promise<string | undefined>;
+    getDataString: (name: string) => Promise<string | undefined>;
     clearCache: () => void;
 }
 
@@ -47,13 +48,13 @@ async function loadZip(jarUrl: string | string[]) {
     }
 }
 
-function getAssetPath(name: string): string {
+function getNamespacedPath(root: 'assets' | 'data', name: string): string {
     const namespaceSeparator = name.indexOf(':');
     if (namespaceSeparator === -1) {
-        return `assets/minecraft/${name}`;
+        return `${root}/minecraft/${name}`;
     }
 
-    return `assets/${name.slice(0, namespaceSeparator)}/${name.slice(namespaceSeparator + 1)}`;
+    return `${root}/${name.slice(0, namespaceSeparator)}/${name.slice(namespaceSeparator + 1)}`;
 }
 
 export async function getResourceLoader(
@@ -62,6 +63,7 @@ export async function getResourceLoader(
     const zip = await loadZip(jarUrl);
 
     const stringCache = new Map<string, string | undefined>();
+    const dataStringCache = new Map<string, string | undefined>();
     const blobCache = new Map<string, string | undefined>();
 
     const getResourceBlob = async (name: string) => {
@@ -72,14 +74,16 @@ export async function getResourceLoader(
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile
-                        .file(getAssetPath(name))
+                        .file(getNamespacedPath('assets', name))
                         ?.async('blob');
                     if (data) {
                         break;
                     }
                 }
             } else {
-                data = await zip.file(getAssetPath(name))?.async('blob');
+                data = await zip
+                    .file(getNamespacedPath('assets', name))
+                    ?.async('blob');
             }
             if (!data) {
                 blobCache.set(name, undefined);
@@ -99,28 +103,56 @@ export async function getResourceLoader(
             if (Array.isArray(zip)) {
                 for (const zipFile of zip) {
                     data = await zipFile
-                        .file(getAssetPath(name))
+                        .file(getNamespacedPath('assets', name))
                         ?.async('string');
                     if (data) {
                         break;
                     }
                 }
             } else {
-                data = await zip.file(getAssetPath(name))?.async('string');
+                data = await zip
+                    .file(getNamespacedPath('assets', name))
+                    ?.async('string');
             }
             stringCache.set(name, data);
             return data;
         }
     };
 
+    const getDataString = async (name: string) => {
+        if (dataStringCache.has(name)) {
+            return dataStringCache.get(name);
+        }
+
+        let data: string | undefined;
+        if (Array.isArray(zip)) {
+            for (const zipFile of zip) {
+                data = await zipFile
+                    .file(getNamespacedPath('data', name))
+                    ?.async('string');
+                if (data) {
+                    break;
+                }
+            }
+        } else {
+            data = await zip
+                .file(getNamespacedPath('data', name))
+                ?.async('string');
+        }
+        dataStringCache.set(name, data);
+        return data;
+    };
+
     const clearCache = () => {
         stringCache.clear();
+        dataStringCache.clear();
         blobCache.clear();
     };
 
     return {
         getResourceBlob,
         getResourceString,
+        getDataString,
         clearCache
     };
 }

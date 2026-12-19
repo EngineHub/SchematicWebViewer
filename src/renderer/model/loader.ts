@@ -60,6 +60,33 @@ import {
     resolveTexture
 } from './utils.ts';
 
+const DEFAULT_BIOME_TINT_COLORS = {
+    grass: TINT_COLOR,
+    foliage: TINT_COLOR,
+    water: WATER_COLOR
+};
+
+function getModelTintKey(colors: {
+    grass: Color4;
+    foliage: Color4;
+    water: Color4;
+}): string {
+    return [colors.grass, colors.foliage, colors.water]
+        .flatMap(color => [color.r, color.g, color.b, color.a])
+        .join(',');
+}
+
+function usesFoliageTint(blockType: string, texture: string): boolean {
+    const blockPath = parseResourceLocation(blockType).path;
+    const texturePath = parseResourceLocation(texture).path;
+    return [blockPath, texturePath].some(
+        path =>
+            path.includes('leaves') ||
+            path.includes('foliage') ||
+            path.includes('vine')
+    );
+}
+
 function needsAlphaBlending(mesh: Mesh): boolean {
     if (mesh.material instanceof MultiMaterial) {
         return mesh.material.subMaterials.some(material =>
@@ -334,12 +361,14 @@ export function getModelLoader(
         data: BlockModelOption,
         block: Block,
         scene: Scene,
-        occludedFaces: ReadonlySet<ModelFace> = new Set()
+        occludedFaces: ReadonlySet<ModelFace> = new Set(),
+        biomeTintColors = DEFAULT_BIOME_TINT_COLORS
     ) => {
         const occlusionKey = POSSIBLE_FACES.map(face =>
             occludedFaces.has(face) ? '1' : '0'
         ).join('');
-        const modelCacheKey = `${data.name}|${occlusionKey}`;
+        const tintKey = getModelTintKey(biomeTintColors);
+        const modelCacheKey = `${data.name}|${occlusionKey}|${tintKey}`;
         const cachedGroup = modelCache.get(modelCacheKey);
         if (cachedGroup) {
             const instanceNamePrefix = `${data.name}-`;
@@ -467,18 +496,18 @@ export function getModelLoader(
                         }
                         let color: Color4;
                         const location = normalizeResourceLocation(tex);
-                        if (faceData.tintindex !== undefined) {
-                            color = TINT_COLOR;
-                            hasColor = true;
-                        } else if (
-                            location.startsWith('minecraft:block/water_')
-                        ) {
-                            color = WATER_COLOR;
+                        if (location.startsWith('minecraft:block/water_')) {
+                            color = biomeTintColors.water;
                             hasColor = true;
                         } else if (
                             location.startsWith('minecraft:block/lava_')
                         ) {
                             color = LAVA_COLOR;
+                            hasColor = true;
+                        } else if (faceData.tintindex !== undefined) {
+                            color = usesFoliageTint(block.type, tex)
+                                ? biomeTintColors.foliage
+                                : biomeTintColors.grass;
                             hasColor = true;
                         } else {
                             color = WHITE_COLOR;
