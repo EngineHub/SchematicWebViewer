@@ -10,7 +10,7 @@ import {
     Vector3
 } from '@babylonjs/core';
 
-import type { Block } from '@enginehub/schematicjs';
+import type { Block, Schematic } from '@enginehub/schematicjs';
 import { loadSchematic } from '@enginehub/schematicjs';
 
 import type { SchematicHandles } from '.';
@@ -69,9 +69,23 @@ async function getClientJarUrlDefault({
     }`;
 }
 
-export async function renderSchematic(
+/**
+ * Decode a Base64-encoded, gzip-compressed schematic and create its renderer.
+ */
+export async function createRendererAndLoad(
     canvas: HTMLCanvasElement,
     schematic: string,
+    options: SchematicRenderOptions = {}
+): Promise<SchematicHandles> {
+    return createRenderer(canvas, loadSchematic(parseNbt(schematic)), options);
+}
+
+/**
+ * Create a renderer for an already-loaded SchematicJS schematic.
+ */
+export async function createRenderer(
+    canvas: HTMLCanvasElement,
+    loadedSchematic: Schematic,
     {
         corsBypassUrl,
         getClientJarUrl = getClientJarUrlDefault,
@@ -85,7 +99,7 @@ export async function renderSchematic(
         backgroundColor = 0xffffff,
         debug = false,
         disableAutoRender = false
-    }: SchematicRenderOptions
+    }: SchematicRenderOptions = {}
 ): Promise<SchematicHandles> {
     const engine = new Engine(canvas, antialias, {
         alpha: backgroundColor !== 'transparent',
@@ -144,8 +158,6 @@ export async function renderSchematic(
     if (!disableAutoRender) {
         engine.runRenderLoop(render);
     }
-
-    const loadedSchematic = loadSchematic(parseNbt(schematic));
 
     const {
         width: worldWidth,

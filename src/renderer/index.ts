@@ -1,2 +1,6 @@
-export type { SchematicHandles, SchematicRenderOptions } from './types';
-export { renderSchematic } from './renderer';
+export type {
+    GetClientJarUrlProps,
+    SchematicHandles,
+    SchematicRenderOptions,
+} from './types';
+export { createRenderer, createRendererAndLoad } from './renderer';

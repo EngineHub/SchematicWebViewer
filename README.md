@@ -11,23 +11,53 @@ This library requires a **complete** Minecraft resource pack in order to functio
 To use this on your site, create a canvas element in your HTML that is able to be queried in the JavaScript.
 
 ```html
-<canvas id="schematicRenderer" , width="500," height="500"></canvas>
+<canvas id="schematicRenderer" width="500" height="500"></canvas>
 ```
 
 ```javascript
-renderSchematic(document.querySelector('#schematicRenderer'), SCHEMATIC_FILE, {
-    size: 500,
-    renderArrow: false,
-    renderBars: false,
+import { createRendererAndLoad } from '@enginehub/schematicwebviewer';
+
+const renderer = await createRendererAndLoad(
+    document.querySelector('#schematicRenderer'),
+    SCHEMATIC_FILE,
+    {
+        size: { width: 500, height: 500 },
+        renderArrow: false,
+        renderBars: false,
+        corsBypassUrl: 'https://url-to-cors-anywhere/'
+    }
+);
+// Update the renderer size (typically done dynamically for responsive layouts)
+renderer.setSize(800, 600);
+// When the renderer is no longer needed:
+renderer.destroy();
+```
+
+The `create*` functions takes a few options. The first argument is the canvas element to render to.
+
+The second argument takes the schematic file, which can either be in an already loaded form, or a gzipped base64 string.
+
+### Rendering an already-loaded schematic
+
+Use `createRenderer(canvas, schematic, options)` to render a `Schematic` object
+already loaded or created with [SchematicJS](https://github.com/EngineHub/SchematicJS).
+The object is used directly, without encoding, compression, or NBT parsing.
+
+```javascript
+import { createRenderer } from '@enginehub/schematicwebviewer';
+
+const renderer = await createRenderer(canvas, schematic, {
     corsBypassUrl: 'https://url-to-cors-anywhere/'
 });
 ```
 
-The `renderSchematic` function takes a few options.
+### Loading an encoded schematic
 
-The first argument is the canvas element to render to.
+Use `createRendererAndLoad(canvas, base64, options)` to decode a Base64-encoded,
+gzip-compressed schematic file and render it. The schematic format must be
+supported by SchematicJS. Decoding and loading errors reject the returned promise.
 
-The second argument is a schematic file encoded in Base64. The schematic format must be supported by [SchematicJS](https://github.com/EngineHub/SchematicJS).
+### Options
 
 The final argument is an options object that allows configuring various settings about how the schematic is rendered. The following properties are on the object,
 
