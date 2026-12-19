@@ -109,13 +109,20 @@ async function getHolderCoverage(
                 continue;
             }
 
-            const texture = resolveTexture(
+            const resolvedTexture = resolveTexture(
                 faceData.texture,
                 model,
                 holder.model
             );
+            if (resolvedTexture.forceTranslucent) {
+                continue;
+            }
             const textureUrl = await resourceLoader.getResourceBlob(
-                getNamespacedResourcePath('textures', texture, '.png')
+                getNamespacedResourcePath(
+                    'textures',
+                    resolvedTexture.texture,
+                    '.png'
+                )
             );
             if (
                 !textureUrl ||

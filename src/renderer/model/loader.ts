@@ -47,6 +47,7 @@ import type {
     BlockModelOption,
     ModelFace,
     ModelLoader,
+    ResolvedTexture,
     Vector
 } from './types.ts';
 import { POSSIBLE_FACES } from './types.ts';
@@ -228,7 +229,7 @@ export function getModelLoader(
     );
 
     async function getTextureMaterial(
-        tex: string,
+        resolvedTexture: ResolvedTexture,
         scene: Scene,
         rotation?: number,
         shade = true
@@ -238,8 +239,8 @@ export function getModelLoader(
             rotation = undefined;
         }
 
-        tex = normalizeResourceLocation(tex);
-        const cacheKey = `${tex}_rot=${rotation}_shade=${shade}`;
+        const tex = normalizeResourceLocation(resolvedTexture.texture);
+        const cacheKey = `${tex}_rot=${rotation}_shade=${shade}_forceTranslucent=${resolvedTexture.forceTranslucent}`;
 
         // TODO - Determine if there's a better way to handle this other than manually caching.
         const cached = materialCache.get(cacheKey);
@@ -329,6 +330,9 @@ export function getModelLoader(
                     );
                 }
 
+                if (resolvedTexture.forceTranslucent) {
+                    alphaMode = 'blend';
+                }
                 const hasAlpha = alphaMode !== 'opaque';
                 const hasAlphaBlending = alphaMode === 'blend';
                 texture.hasAlpha = hasAlpha;
@@ -554,7 +558,7 @@ export function getModelLoader(
                                     };
                                 }
                             }
-                            const tex = resolveTexture(
+                            const resolvedTexture = resolveTexture(
                                 faceData.texture,
                                 model,
                                 modelHolder.model
@@ -562,9 +566,9 @@ export function getModelLoader(
 
                             return {
                                 faceData,
-                                tex,
+                                tex: resolvedTexture.texture,
                                 material: await getTextureMaterial(
-                                    tex,
+                                    resolvedTexture,
                                     scene,
                                     faceData.rotation,
                                     element.shade !== false

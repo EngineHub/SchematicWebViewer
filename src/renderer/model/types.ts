@@ -85,8 +85,8 @@ export interface BlockModel {
         };
     };
     textures?: {
-        particle?: string;
-        [texture: string]: string | undefined;
+        particle?: string | BlockModelTexture;
+        [texture: string]: string | BlockModelTexture | undefined;
     };
     elements?: {
         from: Vector;
@@ -108,6 +108,16 @@ export interface BlockModel {
             };
         };
     }[];
+}
+
+export interface BlockModelTexture {
+    sprite: string;
+    force_translucent?: boolean;
+}
+
+export interface ResolvedTexture {
+    texture: string;
+    forceTranslucent: boolean;
 }
 
 export interface BlockModelData {

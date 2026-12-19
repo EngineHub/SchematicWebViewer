@@ -4,6 +4,7 @@ import type {
     BlockModel,
     BlockModelData,
     BlockModelOption,
+    ResolvedTexture,
     BlockStateDefinitionCondition,
     BlockStateDefinition,
     BlockStateModelHolder,
@@ -69,11 +70,11 @@ export function getNamespacedResourcePath(
 }
 
 export function resolveTexture(
-    ref: string,
+    ref: unknown,
     model: BlockModel,
     modelRef: string
-): string {
-    while (ref.startsWith('#')) {
+): ResolvedTexture {
+    while (typeof ref === 'string' && ref.startsWith('#')) {
         const texture = model.textures?.[ref.substring(1)];
         if (texture === undefined) {
             throw new Error(
@@ -83,7 +84,28 @@ export function resolveTexture(
         ref = texture;
     }
 
-    return ref;
+    if (typeof ref === 'string') {
+        return { texture: ref, forceTranslucent: false };
+    }
+
+    if (
+        typeof ref !== 'object' ||
+        ref === null ||
+        !('sprite' in ref) ||
+        typeof ref.sprite !== 'string'
+    ) {
+        throw new Error(
+            `Invalid texture reference in model ${modelRef}: expected a string or an object with a string sprite`
+        );
+    }
+
+    const forceTranslucent =
+        'force_translucent' in ref ? ref.force_translucent : undefined;
+
+    return {
+        texture: ref.sprite,
+        forceTranslucent: forceTranslucent === true
+    };
 }
 
 function createWeightedModels(
