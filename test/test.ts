@@ -28,7 +28,8 @@ createRendererAndLoad(document.querySelector('#main')!, VILLAGE_SCHEM, {
     graphics: {
         antiAliasing: true
     },
-    orbit: false
+    orbit: false,
+    backgroundColor: 'transparent'
 });
 
 createRendererAndLoad(document.querySelector('#second')!, TINT_TEST_SCHEM, {
@@ -43,5 +44,6 @@ createRendererAndLoad(document.querySelector('#second')!, TINT_TEST_SCHEM, {
     size: {
         width: 500,
         height: 500
-    }
+    },
+    backgroundColor: 'transparent'
 });

@@ -85,287 +85,311 @@ export async function createRenderer(
     }: SchematicRenderOptions = {}
 ): Promise<SchematicHandles> {
     const engine = new Engine(canvas, antiAliasing, {
-        alpha: backgroundColor !== 'transparent',
+        alpha: backgroundColor === 'transparent',
         powerPreference: 'high-performance'
     });
-    if (size) {
-        engine.setSize(size.width, size.height);
-    }
-
-    const scene = new Scene(engine, {
-        useGeometryUniqueIdsMap: true,
-        useClonedMeshMap: true
-    });
-    const schematicTransform = new TransformNode(
-        'schematic-coordinate-transform',
-        scene
-    );
-    // Flip the X axis so model orientation and positions match Minecraft's world coordinates.
-    schematicTransform.scaling.x = -1;
-    scene.performancePriority = ScenePerformancePriority.Intermediate;
-    scene.renderingManager.maintainStateBetweenFrames = true;
-    scene.skipFrustumClipping = true;
-
-    scene.ambientColor = new Color3(0.5, 0.5, 0.5);
-    if (backgroundColor !== 'transparent') {
-        const hex = backgroundColor.toString(16).padStart(6, '0');
-        scene.clearColor = Color4.FromHexString(`#${hex}FF`);
-    } else {
-        scene.clearColor = new Color4(0, 0, 0, 0);
-    }
-
-    let hasDestroyed = false;
-
-    const camera = new ArcRotateCamera(
-        'camera',
-        -Math.PI / 2,
-        Math.PI / 2.5,
-        10,
-        new Vector3(0, 0, 0),
-        scene
-    );
-    camera.wheelPrecision = 50;
-
-    const ambientOcclusionPipeline =
-        ambientOcclusion && SSAO2RenderingPipeline.IsSupported
-            ? new SSAO2RenderingPipeline(
-                  'ambient-occlusion',
-                  scene,
-                  { ssaoRatio: 0.5, blurRatio: 0.5 },
-                  [camera]
-              )
-            : undefined;
-    if (ambientOcclusionPipeline) {
-        ambientOcclusionPipeline.radius = 1;
-    }
-
-    const light = new HemisphericLight('light1', new Vector3(1, 1, 0), scene);
-    light.specular = new Color3(0, 0, 0);
-
-    const render = () => {
-        if (hasDestroyed) {
-            return;
+    try {
+        if (size) {
+            engine.setSize(size.width, size.height);
         }
 
-        scene.render();
-    };
+        const scene = new Scene(engine, {
+            useGeometryUniqueIdsMap: true,
+            useClonedMeshMap: true
+        });
+        const schematicTransform = new TransformNode(
+            'schematic-coordinate-transform',
+            scene
+        );
+        // Flip the X axis so model orientation and positions match Minecraft's world coordinates.
+        schematicTransform.scaling.x = -1;
+        scene.performancePriority = ScenePerformancePriority.Intermediate;
+        scene.renderingManager.maintainStateBetweenFrames = true;
+        scene.skipFrustumClipping = true;
 
-    if (!disableAutoRender) {
-        engine.runRenderLoop(render);
-    }
+        scene.ambientColor = new Color3(0.5, 0.5, 0.5);
+        if (backgroundColor !== 'transparent') {
+            const hex = backgroundColor.toString(16).padStart(6, '0');
+            scene.clearColor = Color4.FromHexString(`#${hex}FF`);
+        } else {
+            scene.clearColor = new Color4(0, 0, 0, 0);
+        }
 
-    const {
-        width: worldWidth,
-        height: worldHeight,
-        length: worldLength
-    } = loadedSchematic;
+        let hasDestroyed = false;
 
-    const cameraOffset = Math.max(worldWidth, worldLength, worldHeight) / 2 + 1;
-    camera.radius = cameraOffset * 3;
+        const camera = new ArcRotateCamera(
+            'camera',
+            -Math.PI / 2,
+            Math.PI / 2.5,
+            10,
+            new Vector3(0, 0, 0),
+            scene
+        );
+        camera.wheelPrecision = 50;
 
-    const resourceLoader = await getResourceLoader([
-        await getClientJarUrl({
-            dataVersion: loadedSchematic.dataVersion,
-            corsBypassUrl
-        }),
-        ...(resourcePacks ?? [])
-    ]);
-    const modelLoader = getModelLoader(
-        resourceLoader,
-        textureFiltering,
-        animatedTextures
-    );
-    const biomeTintResolver = createBiomeTintResolver(resourceLoader);
+        const ambientOcclusionPipeline =
+            ambientOcclusion && SSAO2RenderingPipeline.IsSupported
+                ? new SSAO2RenderingPipeline(
+                      'ambient-occlusion',
+                      scene,
+                      { ssaoRatio: 0.5, blurRatio: 0.5 },
+                      [camera]
+                  )
+                : undefined;
+        if (ambientOcclusionPipeline) {
+            ambientOcclusionPipeline.radius = 1;
+        }
 
-    const blockModelLookup: Map<string, BlockModelData> = new Map();
-    const blockStatePromises = new Map<string, Promise<BlockStateDefinition>>();
+        const light = new HemisphericLight(
+            'light1',
+            new Vector3(1, 1, 0),
+            scene
+        );
+        light.specular = new Color3(0, 0, 0);
 
-    await Promise.all(
-        loadedSchematic.blockTypes.map(async block => {
-            const normalizedType = normalizeResourceLocation(block.type);
-            if (INVISIBLE_BLOCKS.has(normalizedType)) {
+        const render = () => {
+            if (hasDestroyed) {
                 return;
             }
 
-            let blockStatePromise = blockStatePromises.get(normalizedType);
-            if (!blockStatePromise) {
-                blockStatePromise = loadBlockStateDefinition(
-                    block.type,
-                    resourceLoader
+            scene.render();
+        };
+
+        const {
+            width: worldWidth,
+            height: worldHeight,
+            length: worldLength
+        } = loadedSchematic;
+
+        const cameraOffset =
+            Math.max(worldWidth, worldLength, worldHeight) / 2 + 1;
+        camera.radius = cameraOffset * 3;
+
+        const resourceLoader = await getResourceLoader([
+            ...(resourcePacks ?? []),
+            await getClientJarUrl({
+                dataVersion: loadedSchematic.dataVersion,
+                corsBypassUrl
+            })
+        ]);
+        scene.onDisposeObservable.addOnce(() => resourceLoader.dispose());
+        const modelLoader = getModelLoader(
+            resourceLoader,
+            textureFiltering,
+            animatedTextures
+        );
+        const biomeTintResolver = createBiomeTintResolver(resourceLoader);
+
+        const blockModelLookup: Map<string, BlockModelData> = new Map();
+        const blockStatePromises = new Map<
+            string,
+            Promise<BlockStateDefinition>
+        >();
+
+        await Promise.all(
+            loadedSchematic.blockTypes.map(async block => {
+                const normalizedType = normalizeResourceLocation(block.type);
+                if (INVISIBLE_BLOCKS.has(normalizedType)) {
+                    return;
+                }
+
+                let blockStatePromise = blockStatePromises.get(normalizedType);
+                if (!blockStatePromise) {
+                    blockStatePromise = loadBlockStateDefinition(
+                        block.type,
+                        resourceLoader
+                    );
+                    blockStatePromises.set(normalizedType, blockStatePromise);
+                }
+                const blockState = await blockStatePromise;
+                const blockModelData = modelLoader.getBlockModelData(
+                    block,
+                    blockState
                 );
-                blockStatePromises.set(normalizedType, blockStatePromise);
-            }
-            const blockState = await blockStatePromise;
-            const blockModelData = modelLoader.getBlockModelData(
-                block,
-                blockState
-            );
 
-            if (!blockModelData.models.length) {
-                console.log(blockState);
-                return;
-            }
+                if (!blockModelData.models.length) {
+                    console.log(blockState);
+                    return;
+                }
 
-            blockModelLookup.set(blockKey(block), blockModelData);
-        })
-    );
+                blockModelLookup.set(blockKey(block), blockModelData);
+            })
+        );
 
-    const occlusionByModel = new Map<BlockModelData, ReadonlySet<ModelFace>>();
-    await Promise.all(
-        [...new Set(blockModelLookup.values())].map(async modelData => {
-            occlusionByModel.set(
-                modelData,
-                await modelLoader.getOccludingFaces(modelData)
-            );
-        })
-    );
+        const occlusionByModel = new Map<
+            BlockModelData,
+            ReadonlySet<ModelFace>
+        >();
+        await Promise.all(
+            [...new Set(blockModelLookup.values())].map(async modelData => {
+                occlusionByModel.set(
+                    modelData,
+                    await modelLoader.getOccludingFaces(modelData)
+                );
+            })
+        );
 
-    const worldXBase = -worldWidth / 2 + 0.5;
-    const worldYBase = -worldHeight / 2 + 0.5;
-    const worldZBase = -worldLength / 2 + 0.5;
+        const worldXBase = -worldWidth / 2 + 0.5;
+        const worldYBase = -worldHeight / 2 + 0.5;
+        const worldZBase = -worldLength / 2 + 0.5;
 
-    const neighborPos = { x: 0, y: 0, z: 0 };
+        const neighborPos = { x: 0, y: 0, z: 0 };
 
-    scene.blockMaterialDirtyMechanism = true;
-    for (const pos of loadedSchematic) {
-        const { x, y, z } = pos;
-        const block = loadedSchematic.getBlock(pos);
-
-        if (
-            !block ||
-            INVISIBLE_BLOCKS.has(normalizeResourceLocation(block.type))
-        ) {
-            continue;
-        }
-
-        const modelData = blockModelLookup.get(blockKey(block));
-        if (!modelData) {
-            continue;
-        }
-
-        let anyVisible = false;
-        const occludedFaces = new Set<ModelFace>();
-        const isWater =
-            normalizeResourceLocation(block.type) === 'minecraft:water';
-
-        for (const face of POSSIBLE_FACES) {
-            const faceOffset = faceToFacingVector(face);
-            neighborPos.x = x + faceOffset[0];
-            neighborPos.y = y + faceOffset[1];
-            neighborPos.z = z + faceOffset[2];
-            const offBlock = loadedSchematic.getBlock(neighborPos);
-            const offBlockNormalized = offBlock
-                ? normalizeResourceLocation(offBlock.type)
-                : null;
+        scene.blockMaterialDirtyMechanism = true;
+        for (const pos of loadedSchematic) {
+            const { x, y, z } = pos;
+            const block = loadedSchematic.getBlock(pos);
 
             if (
-                isWater &&
-                offBlock &&
-                offBlockNormalized === 'minecraft:water'
+                !block ||
+                INVISIBLE_BLOCKS.has(normalizeResourceLocation(block.type))
             ) {
-                occludedFaces.add(face);
                 continue;
             }
 
-            if (!offBlock || NON_OCCLUDING_BLOCKS.has(offBlockNormalized!)) {
-                anyVisible = true;
+            const modelData = blockModelLookup.get(blockKey(block));
+            if (!modelData) {
                 continue;
             }
 
-            const neighborModelData = blockModelLookup.get(blockKey(offBlock));
-            if (!neighborModelData) {
-                anyVisible = true;
+            let anyVisible = false;
+            const occludedFaces = new Set<ModelFace>();
+            const isWater =
+                normalizeResourceLocation(block.type) === 'minecraft:water';
+
+            for (const face of POSSIBLE_FACES) {
+                const faceOffset = faceToFacingVector(face);
+                neighborPos.x = x + faceOffset[0];
+                neighborPos.y = y + faceOffset[1];
+                neighborPos.z = z + faceOffset[2];
+                const offBlock = loadedSchematic.getBlock(neighborPos);
+                const offBlockNormalized = offBlock
+                    ? normalizeResourceLocation(offBlock.type)
+                    : null;
+
+                if (
+                    isWater &&
+                    offBlock &&
+                    offBlockNormalized === 'minecraft:water'
+                ) {
+                    occludedFaces.add(face);
+                    continue;
+                }
+
+                if (
+                    !offBlock ||
+                    NON_OCCLUDING_BLOCKS.has(offBlockNormalized!)
+                ) {
+                    anyVisible = true;
+                    continue;
+                }
+
+                const neighborModelData = blockModelLookup.get(
+                    blockKey(offBlock)
+                );
+                if (!neighborModelData) {
+                    anyVisible = true;
+                    continue;
+                }
+
+                const neighborOccludingFaces =
+                    occlusionByModel.get(neighborModelData);
+                if (!neighborOccludingFaces) {
+                    anyVisible = true;
+                    continue;
+                }
+                if (neighborOccludingFaces.has(OPPOSITE_FACE[face])) {
+                    occludedFaces.add(face);
+                } else {
+                    anyVisible = true;
+                }
+            }
+
+            if (!anyVisible) {
                 continue;
             }
 
-            const neighborOccludingFaces =
-                occlusionByModel.get(neighborModelData);
-            if (!neighborOccludingFaces) {
-                anyVisible = true;
-                continue;
-            }
-            if (neighborOccludingFaces.has(OPPOSITE_FACE[face])) {
-                occludedFaces.add(face);
-            } else {
-                anyVisible = true;
+            const option = modelLoader.getModelOption(modelData);
+            const biomeTintColors = await biomeTintResolver.getTintColors(
+                loadedSchematic.getBiome(pos)
+            );
+
+            const meshes = await modelLoader.getModel(
+                option,
+                block,
+                scene,
+                occludedFaces,
+                biomeTintColors
+            );
+            for (const mesh of meshes) {
+                if (!mesh) {
+                    continue;
+                }
+
+                mesh.parent = schematicTransform;
+                mesh.position.x += worldXBase + x;
+                mesh.position.y += worldYBase + y;
+                mesh.position.z += worldZBase + z;
+                mesh.freezeWorldMatrix();
             }
         }
+        scene.blockMaterialDirtyMechanism = false;
 
-        if (!anyVisible) {
-            continue;
+        if (renderArrow) {
+            addArrowToScene(scene, cameraOffset, schematicTransform);
+        }
+        if (renderBars) {
+            addBarsToScene(
+                scene,
+                cameraOffset,
+                worldWidth,
+                worldHeight,
+                worldLength,
+                schematicTransform
+            );
         }
 
-        const option = modelLoader.getModelOption(modelData);
-        const biomeTintColors = await biomeTintResolver.getTintColors(
-            loadedSchematic.getBiome(pos)
-        );
+        scene.createOrUpdateSelectionOctree();
+        scene.freezeMaterials();
+        if (debug) {
+            await scene.debugLayer.show();
+        }
+        blockModelLookup.clear();
+        resourceLoader.clearCache();
+        modelLoader.clearCache();
 
-        const meshes = await modelLoader.getModel(
-            option,
-            block,
-            scene,
-            occludedFaces,
-            biomeTintColors
-        );
-        for (const mesh of meshes) {
-            if (!mesh) {
-                continue;
+        camera.attachControl(false, true);
+
+        if (orbit) {
+            scene.registerBeforeRender(() => {
+                camera.alpha +=
+                    (orbitSpeed * Math.max(engine.getDeltaTime(), 0) * 60) /
+                    1000;
+            });
+        }
+
+        if (!disableAutoRender) {
+            engine.runRenderLoop(render);
+        }
+
+        return {
+            setSize(width: number, height: number): void {
+                engine.setSize(width, height);
+            },
+            destroy() {
+                hasDestroyed = true;
+                engine.stopRenderLoop(render);
+                ambientOcclusionPipeline?.dispose(true);
+                scene.dispose();
+                engine.dispose();
+            },
+            render,
+            getEngine(): Engine {
+                return engine;
             }
-
-            mesh.parent = schematicTransform;
-            mesh.position.x += worldXBase + x;
-            mesh.position.y += worldYBase + y;
-            mesh.position.z += worldZBase + z;
-            mesh.freezeWorldMatrix();
-        }
+        };
+    } catch (error) {
+        engine.dispose();
+        throw error;
     }
-    scene.blockMaterialDirtyMechanism = false;
-
-    if (renderArrow) {
-        addArrowToScene(scene, cameraOffset, schematicTransform);
-    }
-    if (renderBars) {
-        addBarsToScene(
-            scene,
-            cameraOffset,
-            worldWidth,
-            worldHeight,
-            worldLength,
-            schematicTransform
-        );
-    }
-
-    scene.createOrUpdateSelectionOctree();
-    scene.freezeMaterials();
-    if (debug) {
-        await scene.debugLayer.show();
-    }
-    blockModelLookup.clear();
-    resourceLoader.clearCache();
-    modelLoader.clearCache();
-
-    camera.attachControl(false, true);
-
-    if (orbit) {
-        scene.registerBeforeRender(() => {
-            camera.alpha += orbitSpeed;
-        });
-    }
-
-    return {
-        setSize(width: number, height: number): void {
-            engine.setSize(width, height);
-        },
-        destroy() {
-            hasDestroyed = true;
-            engine.stopRenderLoop(render);
-            ambientOcclusionPipeline?.dispose(true);
-            scene.dispose();
-            engine.dispose();
-        },
-        render,
-        getEngine(): Engine {
-            return engine;
-        }
-    };
 }

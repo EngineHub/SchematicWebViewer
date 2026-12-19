@@ -51,7 +51,7 @@
     "devDependencies": {
         "@types/gzip-js": "^0.3.5",
         "husky": "^9.1.7",
-        "lint-staged": "^16.4.0",
+        "lint-staged": "^17.7.0",
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
         "oxlint-tsgolint": "^7.1.2000",

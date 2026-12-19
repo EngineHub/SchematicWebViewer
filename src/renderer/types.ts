@@ -48,7 +48,7 @@ export interface SchematicRenderOptions {
      */
     getClientJarUrl?: (props: GetClientJarUrlProps) => Promise<string>;
     /**
-     * A list of resource pack URLs in priority order
+     * A list of resource pack URLs in priority order. Mod jars can also be provided to include mod content.
      */
     resourcePacks?: string[];
     /**

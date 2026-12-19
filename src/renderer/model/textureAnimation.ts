@@ -156,6 +156,7 @@ export function getAnimationAlphaMode(
         ? [...new Set(animation.frames.map(frame => frame.index))]
         : [animation.frames[0].index];
     let alphaMode: TextureAlphaMode = 'opaque';
+    let firstFramePixels: Uint8ClampedArray | undefined;
     for (const frameIndex of frameIndices) {
         const [x, y, width, height] = getFrameRectangle(
             image,
@@ -164,12 +165,21 @@ export function getAnimationAlphaMode(
         );
         context.clearRect(0, 0, width, height);
         context.drawImage(image, x, y, width, height, 0, 0, width, height);
-        alphaMode = getImageDataAlphaMode(
-            context.getImageData(0, 0, width, height),
-            alphaMode
-        );
+        const pixels = context.getImageData(0, 0, width, height);
+        alphaMode = getImageDataAlphaMode(pixels, alphaMode);
         if (alphaMode === 'blend') {
             return alphaMode;
+        }
+        if (includeAllFrames && animation.interpolate) {
+            if (firstFramePixels) {
+                for (let pixel = 3; pixel < pixels.data.length; pixel += 4) {
+                    if (firstFramePixels[pixel] !== pixels.data[pixel]) {
+                        return 'blend';
+                    }
+                }
+            } else {
+                firstFramePixels = pixels.data;
+            }
         }
     }
     return alphaMode;

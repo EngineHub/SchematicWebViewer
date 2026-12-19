@@ -43,6 +43,7 @@ import {
     type TextureAnimation
 } from './textureAnimation.ts';
 import type {
+    BiomeTintColors,
     BlockModelOption,
     ModelFace,
     ModelLoader,
@@ -67,13 +68,12 @@ const DEFAULT_BIOME_TINT_COLORS = {
     water: WATER_COLOR
 };
 
-function getModelTintKey(colors: {
-    grass: Color4;
-    foliage: Color4;
-    dryFoliage: Color4;
-    water: Color4;
-}): string {
-    return [colors.grass, colors.foliage, colors.dryFoliage, colors.water]
+function getModelTintKey(
+    colors: BiomeTintColors,
+    tintTypes: ReadonlySet<keyof BiomeTintColors>
+): string {
+    return [...tintTypes]
+        .map(type => colors[type])
         .flatMap(color => [color.r, color.g, color.b, color.a])
         .join(',');
 }
@@ -107,6 +107,70 @@ function needsAlphaBlending(mesh: Mesh): boolean {
     return mesh.material?.needAlphaBlendingForMesh(mesh) ?? false;
 }
 
+function coalesceSubMeshes(mesh: Mesh): void {
+    const indices = mesh.getIndices();
+    if (!indices) {
+        throw new Error(`Missing indices while coalescing ${mesh.name}`);
+    }
+
+    const groups = new Map<
+        Material,
+        { indices: number[]; verticesStart: number; verticesEnd: number }
+    >();
+    for (const subMesh of mesh.subMeshes) {
+        const material = subMesh.getMaterial();
+        if (!material) {
+            throw new Error(`Missing submesh material in ${mesh.name}`);
+        }
+
+        let group = groups.get(material);
+        const verticesEnd = subMesh.verticesStart + subMesh.verticesCount;
+        if (!group) {
+            group = {
+                indices: [],
+                verticesStart: subMesh.verticesStart,
+                verticesEnd
+            };
+            groups.set(material, group);
+        }
+        group.verticesStart = Math.min(
+            group.verticesStart,
+            subMesh.verticesStart
+        );
+        group.verticesEnd = Math.max(group.verticesEnd, verticesEnd);
+        for (
+            let i = subMesh.indexStart;
+            i < subMesh.indexStart + subMesh.indexCount;
+            i++
+        ) {
+            group.indices.push(indices[i]);
+        }
+    }
+    if (groups.size === mesh.subMeshes.length) {
+        return;
+    }
+
+    mesh.setIndices([...groups.values()].flatMap(group => group.indices));
+    mesh.releaseSubMeshes();
+    if (mesh.material instanceof MultiMaterial) {
+        mesh.material.subMaterials = [...groups.keys()];
+    }
+
+    let indexStart = 0;
+    let materialIndex = 0;
+    for (const group of groups.values()) {
+        new SubMesh(
+            materialIndex++,
+            group.verticesStart,
+            group.verticesEnd - group.verticesStart,
+            indexStart,
+            group.indices.length,
+            mesh
+        );
+        indexStart += group.indices.length;
+    }
+}
+
 function createRenderableMesh(mesh: Mesh, name: string): AbstractMesh {
     if (!needsAlphaBlending(mesh)) {
         return mesh.createInstance(name);
@@ -128,6 +192,7 @@ export function getModelLoader(
     const materialCache = new Map<string, Promise<Material | undefined>>();
     const textureAlphaCache = new Map<string, Promise<TextureAlphaMode>>();
     const modelCache = new Map<string, Mesh[]>();
+    const modelTintCache = new Map<string, Set<keyof BiomeTintColors>>();
     const textureSamplingMode =
         textureFiltering === 'linear'
             ? Texture.TRILINEAR_SAMPLINGMODE
@@ -137,6 +202,7 @@ export function getModelLoader(
         materialCache.clear();
         textureAlphaCache.clear();
         modelCache.clear();
+        modelTintCache.clear();
         occlusionResolver.clearCache();
     };
 
@@ -377,8 +443,11 @@ export function getModelLoader(
         const occlusionKey = POSSIBLE_FACES.map(face =>
             occludedFaces.has(face) ? '1' : '0'
         ).join('');
-        const tintKey = getModelTintKey(biomeTintColors);
-        const modelCacheKey = `${data.name}|${occlusionKey}|${tintKey}`;
+        const modelKey = `${data.name}|${occlusionKey}`;
+        const tintTypes =
+            modelTintCache.get(modelKey) ?? new Set<keyof BiomeTintColors>();
+        const tintKey = getModelTintKey(biomeTintColors, tintTypes);
+        const modelCacheKey = `${modelKey}|${tintKey}`;
         const cachedGroup = modelCache.get(modelCacheKey);
         if (cachedGroup) {
             const instanceNamePrefix = `${data.name}-`;
@@ -508,6 +577,7 @@ export function getModelLoader(
                         const location = normalizeResourceLocation(tex);
                         if (location.startsWith('minecraft:block/water_')) {
                             color = biomeTintColors.water;
+                            tintTypes.add('water');
                             hasColor = true;
                         } else if (
                             location.startsWith('minecraft:block/lava_')
@@ -517,10 +587,13 @@ export function getModelLoader(
                         } else if (faceData.tintindex !== undefined) {
                             if (usesDryFoliageTint(block.type, tex)) {
                                 color = biomeTintColors.dryFoliage;
+                                tintTypes.add('dryFoliage');
                             } else if (usesFoliageTint(block.type, tex)) {
                                 color = biomeTintColors.foliage;
+                                tintTypes.add('foliage');
                             } else {
                                 color = biomeTintColors.grass;
+                                tintTypes.add('grass');
                             }
 
                             hasColor = true;
@@ -626,6 +699,9 @@ export function getModelLoader(
                     }
 
                     box.material = material;
+                    if (box.subMeshes.length > 1 && !needsAlphaBlending(box)) {
+                        coalesceSubMeshes(box);
+                    }
                     box.position.set(
                         (element.from[0] + element.to[0]) / 2,
                         (element.from[1] + element.to[1]) / 2,
@@ -693,7 +769,11 @@ export function getModelLoader(
             mesh.setEnabled(false);
             mesh.isVisible = false;
         }
-        modelCache.set(modelCacheKey, group);
+        modelTintCache.set(modelKey, tintTypes);
+        modelCache.set(
+            `${modelKey}|${getModelTintKey(biomeTintColors, tintTypes)}`,
+            group
+        );
 
         const instanceNamePrefix = `${data.name}-`;
         return group.map((mesh, i) =>

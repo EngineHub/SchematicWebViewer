@@ -116,7 +116,7 @@ function doesFilterPass(
             }
         } else if (
             typeof value !== 'string' ||
-            block.properties[property] !== value
+            !value.split('|').includes(block.properties[property])
         ) {
             return false;
         }

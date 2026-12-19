@@ -1,5 +1,7 @@
 # SchematicWebViewer
 
+[![npm version](https://img.shields.io/npm/v/@enginehub/schematicwebviewer)](https://npmjs.com/package/@enginehub/schematicwebviewer)
+
 An NPM package to facilitate importing and viewing of modern Minecraft schematics.
 
 Based on a ThreeJS library of the same name by [cpdt](https://github.com/cpdt).
@@ -76,7 +78,7 @@ interface SchematicRenderOptions {
      */
     getClientJarUrl?: (props: GetClientJarUrlProps) => Promise<string>;
     /**
-     * A list of resource pack URLs in priority order
+     * A list of resource pack URLs in priority order. Mod jars can also be provided to include mod content.
      */
     resourcePacks?: string[];
     /**

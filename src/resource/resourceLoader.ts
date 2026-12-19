@@ -28,6 +28,7 @@ export interface ResourceLoader {
     getResourceString: (name: string) => Promise<string | undefined>;
     getDataString: (name: string) => Promise<string | undefined>;
     clearCache: () => void;
+    dispose: () => void;
 }
 
 async function loadZip(jarUrl: string | string[]) {
@@ -65,6 +66,8 @@ export async function getResourceLoader(
     const stringCache = new Map<string, Promise<string | undefined>>();
     const dataStringCache = new Map<string, Promise<string | undefined>>();
     const blobCache = new Map<string, Promise<string | undefined>>();
+    const objectUrls = new Set<string>();
+    let isDisposed = false;
 
     const getResourceBlob = (name: string) => {
         const cached = blobCache.get(name);
@@ -91,7 +94,12 @@ export async function getResourceLoader(
             if (!data) {
                 return undefined;
             }
-            return URL.createObjectURL(data);
+            if (isDisposed) {
+                throw new Error('Cannot create a resource URL after disposal');
+            }
+            const url = URL.createObjectURL(data);
+            objectUrls.add(url);
+            return url;
         })();
         blobCache.set(name, result);
         result.catch(() => {
@@ -174,10 +182,20 @@ export async function getResourceLoader(
         blobCache.clear();
     };
 
+    const dispose = () => {
+        isDisposed = true;
+        for (const url of objectUrls) {
+            URL.revokeObjectURL(url);
+        }
+        objectUrls.clear();
+        clearCache();
+    };
+
     return {
         getResourceBlob,
         getResourceString,
         getDataString,
-        clearCache
+        clearCache,
+        dispose
     };
 }
