@@ -1,6 +1,8 @@
 import { unzip } from 'gzip-js';
+
 import type { TagMap } from '@enginehub/nbt-ts';
 import { decode } from '@enginehub/nbt-ts';
+
 import type { Faces, Vector } from './model/types';
 import NonOccludingBlocks from './nonOccluding.json';
 import TransparentBlocks from './transparent.json';
@@ -12,7 +14,7 @@ const FACE_TO_FACING_VECTOR: Record<Faces, Vector> = {
     north: [0, 0, -1],
     south: [0, 0, 1],
     east: [1, 0, 0],
-    west: [-1, 0, 0],
+    west: [-1, 0, 0]
 };
 
 export function faceToFacingVector(face: Faces): Vector {
@@ -29,17 +31,17 @@ export const INVISIBLE_BLOCKS = new Set([
     'void_air',
     'structure_void',
     'barrier',
-    'light',
+    'light'
 ]);
 
 export const TRANSPARENT_BLOCKS = new Set([
     ...INVISIBLE_BLOCKS,
-    ...TransparentBlocks,
+    ...TransparentBlocks
 ]);
 
 export const NON_OCCLUDING_BLOCKS = new Set([
     ...INVISIBLE_BLOCKS,
-    ...NonOccludingBlocks,
+    ...NonOccludingBlocks
 ]);
 
 export function parseNbt(nbt: string): TagMap {
@@ -47,7 +49,7 @@ export function parseNbt(nbt: string): TagMap {
     const deflated = Buffer.from(unzip(buff));
     const data = decode(deflated, {
         unnamed: false,
-        useMaps: true,
+        useMaps: true
     });
     return data.value as TagMap;
 }

@@ -19,7 +19,7 @@ renderSchematic(document.querySelector('#schematicRenderer'), SCHEMATIC_FILE, {
     size: 500,
     renderArrow: false,
     renderBars: false,
-    corsBypassUrl: 'https://url-to-cors-anywhere/',
+    corsBypassUrl: 'https://url-to-cors-anywhere/'
 });
 ```
 

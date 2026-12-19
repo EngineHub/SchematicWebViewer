@@ -1,7 +1,7 @@
 import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import { defineConfig } from 'eslint/config';
 
 export default defineConfig(
     js.configs.recommended,
@@ -11,9 +11,9 @@ export default defineConfig(
             sourceType: 'module',
             globals: {
                 ...globals.browser,
-                ...globals.node,
-            },
-        },
+                ...globals.node
+            }
+        }
     },
     tseslint.configs.eslintRecommended,
     ...tseslint.configs.recommended,
@@ -21,18 +21,18 @@ export default defineConfig(
         files: ['**/*.ts', '**/*.tsx'],
         languageOptions: {
             parserOptions: {
-                projectService: true,
-            },
+                projectService: true
+            }
         },
         rules: {
             '@typescript-eslint/consistent-type-imports': [
                 'error',
-                { prefer: 'type-imports', fixStyle: 'inline-type-imports' },
+                { prefer: 'type-imports', fixStyle: 'inline-type-imports' }
             ],
             '@typescript-eslint/consistent-type-exports': [
                 'error',
-                { fixMixedExportsWithInlineTypeSpecifier: true },
-            ],
-        },
+                { fixMixedExportsWithInlineTypeSpecifier: true }
+            ]
+        }
     }
 );

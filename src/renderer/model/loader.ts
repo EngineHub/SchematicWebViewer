@@ -1,17 +1,3 @@
-import type { Block } from '@enginehub/schematicjs';
-import deepmerge from 'deepmerge';
-import type { ResourceLoader } from '../../resource/resourceLoader';
-import { TRANSPARENT_BLOCKS } from '../utils';
-import { loadModel } from './parser';
-import type {
-    BlockModelData,
-    BlockModelOption,
-    BlockStateDefinition,
-    BlockStateDefinitionVariant,
-    BlockStateModelHolder,
-    Vector,
-} from './types';
-import { POSSIBLE_FACES } from './types';
 import {
     Axis,
     Color3,
@@ -27,8 +13,24 @@ import {
     SubMesh,
     Texture,
     Vector3,
-    Vector4,
+    Vector4
 } from '@babylonjs/core';
+import deepmerge from 'deepmerge';
+
+import type { Block } from '@enginehub/schematicjs';
+
+import type { ResourceLoader } from '../../resource/resourceLoader';
+import { TRANSPARENT_BLOCKS } from '../utils';
+import { loadModel } from './parser';
+import type {
+    BlockModelData,
+    BlockModelOption,
+    BlockStateDefinition,
+    BlockStateDefinitionVariant,
+    BlockStateModelHolder,
+    Vector
+} from './types';
+import { POSSIBLE_FACES } from './types';
 
 const TINT_COLOR = new Color4(145 / 255, 189 / 255, 89 / 255, 1);
 const WATER_COLOR = new Color4(36 / 255, 57 / 255, 214 / 255, 1);
@@ -153,11 +155,11 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
 
         if (blockState.variants?.['']) {
             models.push({
-                options: createWeightedModels(blockState.variants['']),
+                options: createWeightedModels(blockState.variants[''])
             });
         } else if (blockState.variants) {
             models.push({
-                options: createWeightedModels(blockState.variants[variantName]),
+                options: createWeightedModels(blockState.variants[variantName])
             });
         } else if (blockState.multipart) {
             const doesFilterPass = (
@@ -304,7 +306,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     const elementSize = [
                         element.to[0] - element.from[0],
                         element.to[1] - element.from[1],
-                        element.to[2] - element.from[2],
+                        element.to[2] - element.from[2]
                     ];
 
                     const colours = [];
@@ -353,7 +355,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                             number,
                             number,
                             number,
-                            number,
+                            number
                         ];
                         uvs.push(new Vector4(...faceData.uv));
                     }
@@ -367,7 +369,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                             wrap: true,
                             faceColors: hasColor ? colours : undefined,
                             updatable: false,
-                            faceUV: uvs,
+                            faceUV: uvs
                         },
                         scene
                     );
@@ -510,6 +512,6 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         clearCache,
         getBlockModelData,
         getModelOption,
-        getModel,
+        getModel
     };
 }

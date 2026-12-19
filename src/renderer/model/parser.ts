@@ -1,4 +1,5 @@
 import deepmerge from 'deepmerge';
+
 import type { ResourceLoader } from '../../resource/resourceLoader';
 import type { BlockModel, BlockStateDefinition } from './types';
 

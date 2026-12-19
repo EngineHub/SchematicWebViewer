@@ -1,19 +1,3 @@
-import type { Block } from '@enginehub/schematicjs';
-import { loadSchematic } from '@enginehub/schematicjs';
-import type { SchematicHandles } from '.';
-import type { GetClientJarUrlProps, SchematicRenderOptions } from './types';
-import { getModelLoader } from './model/loader';
-import { getResourceLoader } from '../resource/resourceLoader';
-import type { BlockModelData } from './model/types';
-import { POSSIBLE_FACES } from './model/types';
-import {
-    faceToFacingVector,
-    INVISIBLE_BLOCKS,
-    NON_OCCLUDING_BLOCKS,
-    parseNbt,
-} from './utils';
-import { loadBlockStateDefinition } from './model/parser';
-import { addArrowToScene, addBarsToScene } from './shapes';
 import {
     ArcRotateCamera,
     Color3,
@@ -23,8 +7,26 @@ import {
     Mesh,
     Scene,
     ScenePerformancePriority,
-    Vector3,
+    Vector3
 } from '@babylonjs/core';
+
+import type { Block } from '@enginehub/schematicjs';
+import { loadSchematic } from '@enginehub/schematicjs';
+
+import type { SchematicHandles } from '.';
+import { getResourceLoader } from '../resource/resourceLoader';
+import { getModelLoader } from './model/loader';
+import { loadBlockStateDefinition } from './model/parser';
+import type { BlockModelData } from './model/types';
+import { POSSIBLE_FACES } from './model/types';
+import { addArrowToScene, addBarsToScene } from './shapes';
+import type { GetClientJarUrlProps, SchematicRenderOptions } from './types';
+import {
+    faceToFacingVector,
+    INVISIBLE_BLOCKS,
+    NON_OCCLUDING_BLOCKS,
+    parseNbt
+} from './utils';
 
 const CASSETTE_DECK_URL = `https://services.enginehub.org/cassette-deck/minecraft-versions/find?dataVersion=`;
 const URL_1_13 =
@@ -52,7 +54,7 @@ function blockKey(block: Block): string {
 
 async function getClientJarUrlDefault({
     dataVersion,
-    corsBypassUrl,
+    corsBypassUrl
 }: GetClientJarUrlProps): Promise<string> {
     const versionManifestFile = dataVersion
         ? await (
@@ -80,12 +82,12 @@ export async function renderSchematic(
         antialias = false,
         backgroundColor = 0xffffff,
         debug = false,
-        disableAutoRender = false,
+        disableAutoRender = false
     }: SchematicRenderOptions
 ): Promise<SchematicHandles> {
     const engine = new Engine(canvas, antialias, {
         alpha: backgroundColor !== 'transparent',
-        powerPreference: 'high-performance',
+        powerPreference: 'high-performance'
     });
     if (size) {
         if (typeof size === 'number') {
@@ -100,7 +102,7 @@ export async function renderSchematic(
 
     const scene = new Scene(engine, {
         useGeometryUniqueIdsMap: true,
-        useClonedMeshMap: true,
+        useClonedMeshMap: true
     });
     scene.performancePriority = ScenePerformancePriority.Intermediate;
     scene.renderingManager.maintainStateBetweenFrames = true;
@@ -146,7 +148,7 @@ export async function renderSchematic(
     const {
         width: worldWidth,
         height: worldHeight,
-        length: worldLength,
+        length: worldLength
     } = loadedSchematic;
 
     const cameraOffset = Math.max(worldWidth, worldLength, worldHeight) / 2 + 1;
@@ -155,9 +157,9 @@ export async function renderSchematic(
     const resourceLoader = await getResourceLoader([
         await getClientJarUrl({
             dataVersion: loadedSchematic.dataVersion,
-            corsBypassUrl,
+            corsBypassUrl
         }),
-        ...(resourcePacks ?? []),
+        ...(resourcePacks ?? [])
     ]);
     const modelLoader = getModelLoader(resourceLoader);
 
@@ -284,6 +286,6 @@ export async function renderSchematic(
         render,
         getEngine(): Engine {
             return engine;
-        },
+        }
     };
 }

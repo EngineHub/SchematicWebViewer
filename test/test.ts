@@ -20,7 +20,7 @@ window.addEventListener('load', () => {
         renderArrow: false,
         renderBars: false,
         corsBypassUrl: CORS_ANYWHERE,
-        orbit: false,
+        orbit: false
     });
 
     renderSchematic(document.querySelector('#second')!, SPONGE_SCHEM_V3, {
@@ -30,7 +30,7 @@ window.addEventListener('load', () => {
         antialias: true,
         size: {
             width: 500,
-            height: 500,
-        },
+            height: 500
+        }
     });
 });

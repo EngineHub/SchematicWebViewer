@@ -31,7 +31,7 @@ async function doTheFilter() {
         writeFile(
             new URL('../src/renderer/transparent.json', import.meta.url),
             JSON.stringify(transparent)
-        ),
+        )
     ]);
 }
 

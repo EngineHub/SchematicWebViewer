@@ -35,7 +35,7 @@ export const POSSIBLE_FACES = [
     'east',
     'west',
     'up',
-    'down',
+    'down'
 ] as const;
 export type Faces = (typeof POSSIBLE_FACES)[number] | 'bottom';
 

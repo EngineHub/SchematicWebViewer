@@ -17,12 +17,13 @@
         }
     },
     "scripts": {
-        "clean": "rm -rf dist",
         "build": "yarn tsdown",
         "test": "echo \"Error: no test specified\" && exit 1",
         "start": "yarn parcel test/test.html --port 3000 --host 0.0.0.0",
         "type-check": "yarn tsc --noEmit",
         "lint": "yarn eslint src/",
+        "format": "oxfmt",
+        "format:check": "oxfmt --check",
         "postinstall": "yarn husky",
         "precommit": "yarn lint-staged",
         "prepack": "pinst --disable && yarn build",
@@ -54,9 +55,9 @@
         "globals": "^16.5.0",
         "husky": "^9.1.7",
         "lint-staged": "^16.2.7",
+        "oxfmt": "^0.83.0",
         "parcel": "^2.16.3",
         "pinst": "^3.0.0",
-        "prettier": "^3.7.4",
         "tsdown": "^0.18.2",
         "typescript": "^5.9.3",
         "typescript-eslint": "^8.50.0"

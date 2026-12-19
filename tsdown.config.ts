@@ -6,4 +6,5 @@ export default defineConfig({
     sourcemap: true,
     dts: true,
     platform: 'browser',
+    clean: true
 });
