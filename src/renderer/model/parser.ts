@@ -9,6 +9,10 @@ const modelCacheByResourceLoader = new WeakMap<
     Map<string, Promise<BlockModel>>
 >();
 
+export function clearModelCache(resourceLoader: ResourceLoader): void {
+    modelCacheByResourceLoader.get(resourceLoader)?.clear();
+}
+
 export async function loadBlockStateDefinition(
     block: string,
     resourceLoader: ResourceLoader

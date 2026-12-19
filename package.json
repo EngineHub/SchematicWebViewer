@@ -1,6 +1,6 @@
 {
     "name": "@enginehub/schematicwebviewer",
-    "version": "6.0.2",
+    "version": "6.0.3",
     "description": "A web viewer for modern Minecraft schematics",
     "module": "dist/index.js",
     "types": "dist/index.d.ts",

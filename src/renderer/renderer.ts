@@ -20,12 +20,8 @@ import {
 } from '../resource/resourceLoader.ts';
 import { createBiomeTintResolver } from './model/biomeTint.ts';
 import { getModelLoader } from './model/loader.ts';
-import { loadBlockStateDefinition } from './model/parser.ts';
-import type {
-    BlockModelData,
-    BlockStateDefinition,
-    ModelFace
-} from './model/types.ts';
+import { clearModelCache, loadBlockStateDefinition } from './model/parser.ts';
+import type { BlockModelData, ModelFace } from './model/types.ts';
 import { POSSIBLE_FACES } from './model/types.ts';
 import { normalizeResourceLocation } from './model/utils.ts';
 import { addArrowToScene, addBarsToScene } from './shapes.ts';
@@ -46,6 +42,46 @@ const OPPOSITE_FACE: Record<ModelFace, ModelFace> = {
     up: 'down',
     down: 'up'
 };
+
+const RESOURCE_PREPARATION_CONCURRENCY = 8;
+
+async function mapWithConcurrency<T, R>(
+    items: readonly T[],
+    concurrency: number,
+    mapper: (item: T) => Promise<R>
+): Promise<R[]> {
+    const results: R[] = [];
+    let nextIndex = 0;
+    let failed = false;
+    let failure: unknown;
+
+    const worker = async () => {
+        while (!failed) {
+            const index = nextIndex++;
+            if (index >= items.length) {
+                return;
+            }
+
+            try {
+                results[index] = await mapper(items[index]);
+            } catch (error) {
+                failed = true;
+                failure = error;
+            }
+        }
+    };
+
+    await Promise.all(
+        Array.from({ length: Math.min(concurrency, items.length) }, () =>
+            worker()
+        )
+    );
+    if (failed) {
+        throw failure;
+    }
+
+    return results;
+}
 
 /**
  * Decode a Base64-encoded, gzip-compressed schematic and create its renderer.
@@ -105,7 +141,6 @@ export async function createRenderer(
         schematicTransform.scaling.x = -1;
         scene.performancePriority = ScenePerformancePriority.Intermediate;
         scene.renderingManager.maintainStateBetweenFrames = true;
-        scene.skipFrustumClipping = true;
 
         scene.ambientColor = new Color3(0.5, 0.5, 0.5);
         if (backgroundColor !== 'transparent') {
@@ -181,53 +216,61 @@ export async function createRenderer(
         const biomeTintResolver = createBiomeTintResolver(resourceLoader);
 
         const blockModelLookup: Map<string, BlockModelData> = new Map();
-        const blockStatePromises = new Map<
-            string,
-            Promise<BlockStateDefinition>
-        >();
-
-        await Promise.all(
-            loadedSchematic.blockTypes.map(async block => {
-                const normalizedType = normalizeResourceLocation(block.type);
-                if (INVISIBLE_BLOCKS.has(normalizedType)) {
-                    return;
-                }
-
-                let blockStatePromise = blockStatePromises.get(normalizedType);
-                if (!blockStatePromise) {
-                    blockStatePromise = loadBlockStateDefinition(
-                        block.type,
-                        resourceLoader
-                    );
-                    blockStatePromises.set(normalizedType, blockStatePromise);
-                }
-                const blockState = await blockStatePromise;
-                const blockModelData = modelLoader.getBlockModelData(
-                    block,
-                    blockState
-                );
-
-                if (!blockModelData.models.length) {
-                    console.log(blockState);
-                    return;
-                }
-
-                blockModelLookup.set(blockKey(block), blockModelData);
-            })
+        const blockTypes = [
+            ...new Map(
+                loadedSchematic.blockTypes
+                    .filter(
+                        block =>
+                            !INVISIBLE_BLOCKS.has(
+                                normalizeResourceLocation(block.type)
+                            )
+                    )
+                    .map(block => [
+                        normalizeResourceLocation(block.type),
+                        block.type
+                    ])
+            ).entries()
+        ];
+        const blockStateEntries = await mapWithConcurrency(
+            blockTypes,
+            RESOURCE_PREPARATION_CONCURRENCY,
+            async ([normalizedType, blockType]) =>
+                [
+                    normalizedType,
+                    await loadBlockStateDefinition(blockType, resourceLoader)
+                ] as const
         );
+        const blockStateLookup = new Map(blockStateEntries);
 
-        const occlusionByModel = new Map<
-            BlockModelData,
-            ReadonlySet<ModelFace>
-        >();
-        await Promise.all(
-            [...new Set(blockModelLookup.values())].map(async modelData => {
-                occlusionByModel.set(
+        for (const block of loadedSchematic.blockTypes) {
+            const blockState = blockStateLookup.get(
+                normalizeResourceLocation(block.type)
+            );
+            if (!blockState) {
+                continue;
+            }
+
+            const blockModelData = modelLoader.getBlockModelData(
+                block,
+                blockState
+            );
+            if (!blockModelData.models.length) {
+                console.log(blockState);
+                continue;
+            }
+            blockModelLookup.set(blockKey(block), blockModelData);
+        }
+
+        const occlusionEntries = await mapWithConcurrency(
+            [...new Set(blockModelLookup.values())],
+            RESOURCE_PREPARATION_CONCURRENCY,
+            async modelData =>
+                [
                     modelData,
                     await modelLoader.getOccludingFaces(modelData)
-                );
-            })
+                ] as const
         );
+        const occlusionByModel = new Map(occlusionEntries);
 
         const worldXBase = -worldWidth / 2 + 0.5;
         const worldYBase = -worldHeight / 2 + 0.5;
@@ -355,6 +398,7 @@ export async function createRenderer(
             await scene.debugLayer.show();
         }
         blockModelLookup.clear();
+        clearModelCache(resourceLoader);
         resourceLoader.clearCache();
         modelLoader.clearCache();
 
