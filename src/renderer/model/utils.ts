@@ -4,13 +4,39 @@ import type {
     BlockModel,
     BlockModelData,
     BlockModelOption,
+    BlockStateDefinitionCondition,
     BlockStateDefinition,
-    BlockStateDefinitionVariant,
-    BlockStateModelHolder
+    BlockStateModelHolder,
+    ModelFace,
+    Vector
 } from './types.ts';
 
 export function normalizeModelCoordinate(input: number): number {
     return input / 16 - 0.5;
+}
+
+export function getDefaultModelFaceUV(
+    face: ModelFace,
+    from: Vector,
+    to: Vector
+): [number, number, number, number] {
+    const [fromX, fromY, fromZ] = from;
+    const [toX, toY, toZ] = to;
+
+    switch (face) {
+        case 'down':
+            return [fromX, 16 - toZ, toX, 16 - fromZ];
+        case 'up':
+            return [fromX, fromZ, toX, toZ];
+        case 'north':
+            return [16 - toX, 16 - toY, 16 - fromX, 16 - fromY];
+        case 'south':
+            return [fromX, 16 - toY, toX, 16 - fromY];
+        case 'west':
+            return [fromZ, 16 - toY, toZ, 16 - fromY];
+        case 'east':
+            return [16 - toZ, 16 - toY, 16 - fromZ, 16 - fromY];
+    }
 }
 
 export function stripMinecraftNamespace(ref: string): string {
@@ -48,10 +74,27 @@ function createWeightedModels(
 
 function doesFilterPass(
     block: Block,
-    filter: BlockStateDefinitionVariant<string>
+    filter: BlockStateDefinitionCondition
 ): boolean {
-    for (const property of Object.keys(filter)) {
-        if (block.properties[property] !== filter[property]) {
+    for (const [property, value] of Object.entries(filter)) {
+        if (property === 'OR') {
+            if (
+                !Array.isArray(value) ||
+                !value.some(condition => doesFilterPass(block, condition))
+            ) {
+                return false;
+            }
+        } else if (property === 'AND') {
+            if (
+                !Array.isArray(value) ||
+                !value.every(condition => doesFilterPass(block, condition))
+            ) {
+                return false;
+            }
+        } else if (
+            typeof value !== 'string' ||
+            block.properties[property] !== value
+        ) {
             return false;
         }
     }
@@ -92,24 +135,8 @@ export function getBlockModelData(
         });
     } else if (blockState.multipart) {
         for (const part of blockState.multipart) {
-            if (part.when) {
-                // Check filters
-                if (part.when.OR) {
-                    let anyPassed = false;
-                    for (const test of part.when.OR) {
-                        if (doesFilterPass(block, test)) {
-                            anyPassed = true;
-                            break;
-                        }
-                    }
-                    if (!anyPassed) {
-                        continue;
-                    }
-                } else {
-                    if (!doesFilterPass(block, part.when)) {
-                        continue;
-                    }
-                }
+            if (part.when && !doesFilterPass(block, part.when)) {
+                continue;
             }
 
             models.push({ options: createWeightedModels(part.apply) });

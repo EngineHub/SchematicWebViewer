@@ -6,7 +6,6 @@ import type { Block } from '@enginehub/schematicjs';
 
 import type { Faces, Vector } from './model/types.ts';
 import NonOccludingBlocks from './nonOccluding.json';
-import TransparentBlocks from './transparent.json';
 
 const FACE_TO_FACING_VECTOR: Record<Faces, Vector> = {
     up: [0, 1, 0],
@@ -33,11 +32,6 @@ export const INVISIBLE_BLOCKS = new Set([
     'structure_void',
     'barrier',
     'light'
-]);
-
-export const TRANSPARENT_BLOCKS = new Set([
-    ...INVISIBLE_BLOCKS,
-    ...TransparentBlocks
 ]);
 
 export const NON_OCCLUDING_BLOCKS = new Set([

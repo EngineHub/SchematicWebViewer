@@ -1,3 +1,4 @@
+// oxlint-disable typescript/no-floating-promises
 import './polyfill.ts';
 
 import { createRendererAndLoad } from '../src/index.ts';
@@ -21,14 +22,21 @@ createRendererAndLoad(document.querySelector('#main')!, VILLAGE_SCHEM, {
     renderArrow: false,
     renderBars: false,
     corsBypassUrl: CORS_ANYWHERE,
+    graphics: {
+        antiAliasing: true
+    },
     orbit: false
 });
 
 createRendererAndLoad(document.querySelector('#second')!, SPONGE_SCHEM_V3, {
     corsBypassUrl: CORS_ANYWHERE,
     renderArrow: true,
-    renderBars: true,
-    antialias: true,
+    renderBars: false,
+    graphics: {
+        antiAliasing: true,
+        ambientOcclusion: true
+    },
+    orbit: false,
     size: {
         width: 500,
         height: 500

@@ -1,4 +1,4 @@
-import type { InstancedMesh, Scene } from '@babylonjs/core';
+import type { AbstractMesh, Scene } from '@babylonjs/core';
 
 import type { Block } from '@enginehub/schematicjs';
 
@@ -9,11 +9,15 @@ export interface ModelLoader {
         blockState: BlockStateDefinition
     ) => BlockModelData;
     getModelOption: (data: BlockModelData) => BlockModelOption;
+    getOccludingFaces: (
+        data: BlockModelData
+    ) => Promise<ReadonlySet<ModelFace>>;
     getModel: (
         data: BlockModelOption,
         block: Block,
-        scene: Scene
-    ) => Promise<InstancedMesh[]>;
+        scene: Scene,
+        occludedFaces?: ReadonlySet<ModelFace>
+    ) => Promise<AbstractMesh[]>;
 }
 
 export interface BlockStateModelHolder {
@@ -33,15 +37,19 @@ type BlockStateDefinitionModel =
 // This is necessary to work around a restriction that prevents index types from having non-conforming sibling types
 export type BlockStateDefinitionVariant<T> = { [variant: string]: T };
 
+export interface BlockStateDefinitionCondition {
+    [property: string]: string | BlockStateDefinitionCondition[] | undefined;
+    AND?: BlockStateDefinitionCondition[];
+    OR?: BlockStateDefinitionCondition[];
+}
+
 // This is not technically a valid type. TS will complain if you try to instantiate an object with it.
 // Luckily for our use cases, we don't need to. This just models existing data.
 export interface BlockStateDefinition {
     variants?: BlockStateDefinitionVariant<BlockStateDefinitionModel>;
     multipart?: {
         apply: BlockStateDefinitionModel;
-        when?: {
-            OR?: BlockStateDefinitionVariant<string>[];
-        } & BlockStateDefinitionVariant<string>;
+        when?: BlockStateDefinitionCondition;
     }[];
 }
 
@@ -55,7 +63,8 @@ export const POSSIBLE_FACES = [
     'up',
     'down'
 ] as const;
-export type Faces = (typeof POSSIBLE_FACES)[number] | 'bottom';
+export type ModelFace = (typeof POSSIBLE_FACES)[number];
+export type Faces = ModelFace | 'bottom';
 
 export interface BlockModel {
     parent?: string;

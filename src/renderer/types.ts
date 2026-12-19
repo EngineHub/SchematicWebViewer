@@ -35,6 +35,8 @@ export interface GetClientJarUrlProps {
     corsBypassUrl?: string;
 }
 
+export type TextureFiltering = 'nearest' | 'linear';
+
 export interface SchematicRenderOptions {
     /**
      * Usage as number is deprecated and will be removed
@@ -69,9 +71,26 @@ export interface SchematicRenderOptions {
      */
     orbitSpeed?: number;
     /**
-     * Whether antialiasing should be enabled
+     * Graphical settings that affect the long-term renderer, not just creation of the scene.
      */
-    antialias?: boolean;
+    graphics?: {
+        /**
+         * Whether antialiasing should be enabled
+         */
+        antiAliasing?: boolean;
+        /**
+         * Whether screen-space ambient occlusion (SSAO) should be enabled. This has a performance cost.
+         */
+        ambientOcclusion?: boolean;
+        /**
+         * Texture filtering mode. Nearest neighbor preserves pixel art, and is the default. Linear blends and might be better for highres texture packs.
+         */
+        textureFiltering?: TextureFiltering;
+        /**
+         * Whether animated textures should play their animations. Shows first frame when disabled.
+         */
+        animatedTextures?: boolean;
+    };
     /**
      * Background color of the canvas (default: 0xffffff), or if it should be transparent
      */

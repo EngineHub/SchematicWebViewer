@@ -4,9 +4,9 @@ import {
     Color4,
     Engine,
     HemisphericLight,
-    Mesh,
     Scene,
     ScenePerformancePriority,
+    SSAO2RenderingPipeline,
     Vector3
 } from '@babylonjs/core';
 
@@ -19,7 +19,7 @@ import {
 } from '../resource/resourceLoader.ts';
 import { getModelLoader } from './model/loader.ts';
 import { loadBlockStateDefinition } from './model/parser.ts';
-import type { BlockModelData } from './model/types.ts';
+import type { BlockModelData, ModelFace } from './model/types.ts';
 import { POSSIBLE_FACES } from './model/types.ts';
 import { addArrowToScene, addBarsToScene } from './shapes.ts';
 import type { SchematicRenderOptions, SchematicHandles } from './types.ts';
@@ -30,6 +30,15 @@ import {
     NON_OCCLUDING_BLOCKS,
     parseNbt
 } from './utils.ts';
+
+const OPPOSITE_FACE: Record<ModelFace, ModelFace> = {
+    south: 'north',
+    north: 'south',
+    east: 'west',
+    west: 'east',
+    up: 'down',
+    down: 'up'
+};
 
 /**
  * Decode a Base64-encoded, gzip-compressed schematic and create its renderer.
@@ -43,7 +52,7 @@ export async function createRendererAndLoad(
 }
 
 /**
- * Create a renderer for an already-loaded SchematicJS schematic.
+ * Create a renderer for an already loaded SchematicJS schematic.
  */
 export async function createRenderer(
     canvas: HTMLCanvasElement,
@@ -57,13 +66,18 @@ export async function createRenderer(
         orbitSpeed = 0.02,
         renderArrow = false,
         renderBars = false,
-        antialias = false,
+        graphics: {
+            antiAliasing = false,
+            ambientOcclusion = false,
+            textureFiltering = 'nearest',
+            animatedTextures = true
+        } = {},
         backgroundColor = 0xffffff,
         debug = false,
         disableAutoRender = false
     }: SchematicRenderOptions = {}
 ): Promise<SchematicHandles> {
-    const engine = new Engine(canvas, antialias, {
+    const engine = new Engine(canvas, antiAliasing, {
         alpha: backgroundColor !== 'transparent',
         powerPreference: 'high-performance'
     });
@@ -106,6 +120,19 @@ export async function createRenderer(
     );
     camera.wheelPrecision = 50;
 
+    const ambientOcclusionPipeline =
+        ambientOcclusion && SSAO2RenderingPipeline.IsSupported
+            ? new SSAO2RenderingPipeline(
+                  'ambient-occlusion',
+                  scene,
+                  { ssaoRatio: 0.5, blurRatio: 0.5 },
+                  [camera]
+              )
+            : undefined;
+    if (ambientOcclusionPipeline) {
+        ambientOcclusionPipeline.radius = 1;
+    }
+
     const light = new HemisphericLight('light1', new Vector3(1, 1, 0), scene);
     light.specular = new Color3(0, 0, 0);
 
@@ -137,7 +164,11 @@ export async function createRenderer(
         }),
         ...(resourcePacks ?? [])
     ]);
-    const modelLoader = getModelLoader(resourceLoader);
+    const modelLoader = getModelLoader(
+        resourceLoader,
+        textureFiltering,
+        animatedTextures
+    );
 
     const blockModelLookup: Map<string, BlockModelData> = new Map();
 
@@ -158,8 +189,6 @@ export async function createRenderer(
 
         blockModelLookup.set(blockKey(block), blockModelData);
     }
-
-    Mesh.INSTANCEDMESH_SORT_TRANSPARENT = true;
 
     const worldXBase = -worldWidth / 2 + 0.5;
     const worldYBase = -worldHeight / 2 + 0.5;
@@ -182,6 +211,7 @@ export async function createRenderer(
         }
 
         let anyVisible = false;
+        const occludedFaces = new Set<ModelFace>();
 
         for (const face of POSSIBLE_FACES) {
             const faceOffset = faceToFacingVector(face);
@@ -192,7 +222,21 @@ export async function createRenderer(
 
             if (!offBlock || NON_OCCLUDING_BLOCKS.has(offBlock.type)) {
                 anyVisible = true;
-                break;
+                continue;
+            }
+
+            const neighborModelData = blockModelLookup.get(blockKey(offBlock));
+            if (!neighborModelData) {
+                anyVisible = true;
+                continue;
+            }
+
+            const neighborOccludingFaces =
+                await modelLoader.getOccludingFaces(neighborModelData);
+            if (neighborOccludingFaces.has(OPPOSITE_FACE[face])) {
+                occludedFaces.add(face);
+            } else {
+                anyVisible = true;
             }
         }
 
@@ -202,7 +246,12 @@ export async function createRenderer(
 
         const option = modelLoader.getModelOption(modelData);
 
-        const meshes = await modelLoader.getModel(option, block, scene);
+        const meshes = await modelLoader.getModel(
+            option,
+            block,
+            scene,
+            occludedFaces
+        );
         for (const mesh of meshes) {
             if (!mesh) {
                 continue;
@@ -256,6 +305,7 @@ export async function createRenderer(
         destroy() {
             hasDestroyed = true;
             engine.stopRenderLoop(render);
+            ambientOcclusionPipeline?.dispose(true);
             scene.dispose();
             engine.dispose();
         },

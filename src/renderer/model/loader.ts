@@ -1,12 +1,13 @@
 import {
     Axis,
-    Color4,
-    type Material,
+    type AbstractMesh,
+    type Color4,
+    DynamicTexture,
+    Material,
     type Mesh,
     MeshBuilder,
     MultiMaterial,
     type Scene,
-    Space,
     StandardMaterial,
     SubMesh,
     Texture,
@@ -18,46 +19,122 @@ import deepmerge from 'deepmerge';
 import type { Block } from '@enginehub/schematicjs';
 
 import type { ResourceLoader } from '../../resource/resourceLoader.ts';
-import { TRANSPARENT_BLOCKS } from '../utils.ts';
+import type { TextureFiltering } from '../types.ts';
 import {
     AMBIENT_LIGHT,
     DEG2RAD,
     LAVA_COLOR,
     TINT_COLOR,
-    WATER_COLOR
+    WATER_COLOR,
+    WHITE_COLOR
 } from './constants.ts';
+import { applyUvLock, getElementRescale, rotateCullFace } from './geometry.ts';
+import { createModelOcclusionResolver } from './occlusion.ts';
 import { loadModel } from './parser.ts';
-import type { BlockModelOption, ModelLoader, Vector } from './types.ts';
+import {
+    getTextureAlphaMode,
+    loadTextureImage,
+    type TextureAlphaMode
+} from './texture.ts';
+import {
+    drawTextureAnimationFrame,
+    getAnimationAlphaMode,
+    parseTextureAnimation,
+    type TextureAnimation
+} from './textureAnimation.ts';
+import type {
+    BlockModelOption,
+    ModelFace,
+    ModelLoader,
+    Vector
+} from './types.ts';
 import { POSSIBLE_FACES } from './types.ts';
 import {
     getBlockModelData,
+    getDefaultModelFaceUV,
     getModelOption,
     normalizeModelCoordinate,
     resolveTexture,
     stripMinecraftNamespace
 } from './utils.ts';
 
-export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
-    const materialCache = new Map<string, Material>();
+function needsAlphaBlending(mesh: Mesh): boolean {
+    if (mesh.material instanceof MultiMaterial) {
+        return mesh.material.subMaterials.some(material =>
+            material?.needAlphaBlendingForMesh(mesh)
+        );
+    }
+
+    return mesh.material?.needAlphaBlendingForMesh(mesh) ?? false;
+}
+
+function createRenderableMesh(mesh: Mesh, name: string): AbstractMesh {
+    if (!needsAlphaBlending(mesh)) {
+        return mesh.createInstance(name);
+    }
+
+    // Transparent instances can only be sorted against instances of their source mesh.
+    const clone = mesh.clone(name);
+    clone.setEnabled(true);
+    clone.isVisible = true;
+    clone.doNotSyncBoundingInfo = false;
+    return clone;
+}
+
+export function getModelLoader(
+    resourceLoader: ResourceLoader,
+    textureFiltering: TextureFiltering = 'nearest',
+    animatedTextures = true
+): ModelLoader {
+    const materialCache = new Map<string, Promise<Material | undefined>>();
+    const textureAlphaCache = new Map<string, Promise<TextureAlphaMode>>();
     const modelCache = new Map<string, Mesh[]>();
+    const textureSamplingMode =
+        textureFiltering === 'linear'
+            ? Texture.TRILINEAR_SAMPLINGMODE
+            : Texture.NEAREST_NEAREST_MIPNEAREST;
 
     const clearCache = () => {
         materialCache.clear();
+        textureAlphaCache.clear();
         modelCache.clear();
+        occlusionResolver.clearCache();
     };
+
+    function getCachedTextureAlphaMode(url: string) {
+        const cached = textureAlphaCache.get(url);
+        if (cached) {
+            return cached;
+        }
+
+        const alphaModePromise = getTextureAlphaMode(url);
+        textureAlphaCache.set(url, alphaModePromise);
+        alphaModePromise.catch(() => {
+            if (textureAlphaCache.get(url) === alphaModePromise) {
+                textureAlphaCache.delete(url);
+            }
+        });
+        return alphaModePromise;
+    }
+
+    const occlusionResolver = createModelOcclusionResolver(
+        resourceLoader,
+        getCachedTextureAlphaMode
+    );
 
     async function getTextureMaterial(
         tex: string,
         scene: Scene,
         rotation?: number,
-        transparent = false
+        shade = true
     ): Promise<Material | undefined> {
         // Normalise values for better caching.
         if (rotation === 0) {
             rotation = undefined;
         }
 
-        const cacheKey = `${tex}_rot=${rotation}`;
+        tex = stripMinecraftNamespace(tex);
+        const cacheKey = `${tex}_rot=${rotation}_shade=${shade}`;
 
         // TODO - Determine if there's a better way to handle this other than manually caching.
         const cached = materialCache.get(cacheKey);
@@ -65,49 +142,203 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
             return cached;
         }
 
-        tex = stripMinecraftNamespace(tex);
-        const blob = await resourceLoader.getResourceBlob(
-            `textures/${tex}.png`
-        );
-        if (blob === undefined) {
-            console.log(tex);
-            return undefined;
+        const materialPromise = (async () => {
+            const blob = await resourceLoader.getResourceBlob(
+                `textures/${tex}.png`
+            );
+            if (blob === undefined) {
+                console.log(tex);
+                return undefined;
+            }
+
+            let textureImage: ImageBitmap | undefined;
+            let animation: TextureAnimation | undefined;
+            let animationContext: CanvasRenderingContext2D | undefined;
+            try {
+                const animationMetadata =
+                    await resourceLoader.getResourceString(
+                        `textures/${tex}.png.mcmeta`
+                    );
+                let alphaMode: TextureAlphaMode;
+                let texture: Texture;
+                let animatedTexture: DynamicTexture | undefined;
+
+                if (animationMetadata !== undefined) {
+                    textureImage = await loadTextureImage(blob);
+                    animation = parseTextureAnimation(
+                        animationMetadata,
+                        textureImage.width,
+                        textureImage.height
+                    );
+                }
+
+                if (animation && textureImage) {
+                    alphaMode = getAnimationAlphaMode(
+                        textureImage,
+                        animation,
+                        animatedTextures
+                    );
+                    const canvas = document.createElement('canvas');
+                    canvas.width = animation.width;
+                    canvas.height = animation.height;
+                    const context = canvas.getContext('2d');
+                    if (!context) {
+                        throw new Error(
+                            `Unable to create a canvas for animated texture ${tex}`
+                        );
+                    }
+                    animationContext = context;
+                    drawTextureAnimationFrame(
+                        context,
+                        textureImage,
+                        animation,
+                        0
+                    );
+                    const generateMipMaps = alphaMode !== 'cutout';
+                    animatedTexture = new DynamicTexture(
+                        cacheKey,
+                        canvas,
+                        scene,
+                        generateMipMaps,
+                        textureSamplingMode,
+                        undefined,
+                        true
+                    );
+                    animatedTexture.update(true);
+                    texture = animatedTexture;
+                } else {
+                    textureImage?.close();
+                    textureImage = undefined;
+                    alphaMode = await getCachedTextureAlphaMode(blob);
+                    const noMipMaps = alphaMode === 'cutout';
+                    texture = new Texture(
+                        blob,
+                        scene,
+                        noMipMaps,
+                        true,
+                        textureSamplingMode
+                    );
+                }
+
+                const hasAlpha = alphaMode !== 'opaque';
+                const hasAlphaBlending = alphaMode === 'blend';
+                texture.hasAlpha = hasAlpha;
+                texture.isBlocking = false;
+
+                if (rotation) {
+                    texture.wAng = rotation * DEG2RAD;
+                }
+
+                const mat = new StandardMaterial(cacheKey, scene);
+                mat.diffuseTexture = texture;
+                mat.useAlphaFromDiffuseTexture = hasAlpha;
+                mat.ambientColor = AMBIENT_LIGHT;
+                mat.disableLighting = !shade;
+                if (!shade) {
+                    // Keep unshaded faces bright after removing directional light.
+                    mat.emissiveColor.copyFrom(AMBIENT_LIGHT);
+                }
+                mat.transparencyMode = hasAlphaBlending
+                    ? Material.MATERIAL_ALPHABLEND
+                    : hasAlpha
+                      ? Material.MATERIAL_ALPHATEST
+                      : Material.MATERIAL_OPAQUE;
+                mat.disableDepthWrite = hasAlphaBlending;
+
+                if (
+                    animatedTexture &&
+                    textureImage &&
+                    animation &&
+                    animationContext &&
+                    animatedTextures &&
+                    animation.frames.length > 1
+                ) {
+                    const image = textureImage;
+                    const dynamicTexture = animatedTexture;
+                    const textureAnimation = animation;
+                    const context = animationContext;
+                    let frameIndex = 0;
+                    let elapsed = 0;
+                    const observer = scene.onBeforeRenderObservable.add(() => {
+                        elapsed += Math.max(
+                            scene.getEngine().getDeltaTime(),
+                            0
+                        );
+                        let frameChanged = false;
+                        while (
+                            elapsed >=
+                            textureAnimation.frames[frameIndex].time * 50
+                        ) {
+                            elapsed -=
+                                textureAnimation.frames[frameIndex].time * 50;
+                            frameIndex =
+                                (frameIndex + 1) %
+                                textureAnimation.frames.length;
+                            frameChanged = true;
+                        }
+
+                        if (!frameChanged && !textureAnimation.interpolate) {
+                            return;
+                        }
+
+                        const nextFrameIndex =
+                            (frameIndex + 1) % textureAnimation.frames.length;
+                        drawTextureAnimationFrame(
+                            context,
+                            image,
+                            textureAnimation,
+                            frameIndex,
+                            textureAnimation.interpolate
+                                ? nextFrameIndex
+                                : undefined,
+                            textureAnimation.interpolate
+                                ? elapsed /
+                                      (textureAnimation.frames[frameIndex]
+                                          .time *
+                                          50)
+                                : 0
+                        );
+                        dynamicTexture.update(true);
+                    });
+                    scene.onDisposeObservable.addOnce(() => {
+                        scene.onBeforeRenderObservable.remove(observer);
+                        image.close();
+                    });
+                    textureImage = undefined;
+                }
+
+                return mat;
+            } finally {
+                textureImage?.close();
+            }
+        })();
+
+        materialCache.set(cacheKey, materialPromise);
+        try {
+            return await materialPromise;
+        } catch (error) {
+            if (materialCache.get(cacheKey) === materialPromise) {
+                materialCache.delete(cacheKey);
+            }
+            throw error;
         }
-
-        const texture = new Texture(
-            blob,
-            scene,
-            false,
-            true,
-            Texture.NEAREST_NEAREST_MIPNEAREST
-        );
-        texture.hasAlpha = transparent;
-        texture.isBlocking = false;
-
-        if (rotation) {
-            texture.wAng = rotation * DEG2RAD;
-        }
-
-        const mat = new StandardMaterial(cacheKey, scene);
-        mat.diffuseTexture = texture;
-        mat.useAlphaFromDiffuseTexture = transparent;
-        mat.ambientColor = AMBIENT_LIGHT;
-        mat.disableDepthWrite = transparent;
-
-        materialCache.set(cacheKey, mat);
-        return mat;
     }
 
     const getModel = async (
         data: BlockModelOption,
         block: Block,
-        scene: Scene
+        scene: Scene,
+        occludedFaces: ReadonlySet<ModelFace> = new Set()
     ) => {
-        const cachedGroup = modelCache.get(data.name);
+        const occlusionKey = POSSIBLE_FACES.map(face =>
+            occludedFaces.has(face) ? '1' : '0'
+        ).join('');
+        const modelCacheKey = `${data.name}|${occlusionKey}`;
+        const cachedGroup = modelCache.get(modelCacheKey);
         if (cachedGroup) {
             const instanceNamePrefix = `${data.name}-`;
             return cachedGroup.map((mesh, i) =>
-                mesh.createInstance(instanceNamePrefix + i)
+                createRenderableMesh(mesh, instanceNamePrefix + i)
             );
         }
 
@@ -144,6 +375,9 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     ) {
                         continue;
                     }
+                    const faces = element.faces;
+                    const modelFrom = element.from;
+                    const modelTo = element.to;
 
                     // Rewrite bottom to down for weird MC quirk.
                     if (element.faces['bottom']) {
@@ -169,35 +403,57 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                         element.to[2] - element.from[2]
                     ];
 
-                    const colours: Color4[] = [];
-                    const uvs: Vector4[] = [];
-                    let hasColor = false;
-                    const subMaterials: (Material | undefined)[] = [];
+                    const resolvedFaces = await Promise.all(
+                        POSSIBLE_FACES.map(async face => {
+                            const faceData = faces[face];
+                            if (!faceData) {
+                                return {
+                                    faceData,
+                                    tex: undefined,
+                                    material: undefined
+                                };
+                            }
+                            if (
+                                faceData.cullface &&
+                                (!element.rotation ||
+                                    element.rotation.angle === 0)
+                            ) {
+                                const cullFace = rotateCullFace(
+                                    faceData.cullface,
+                                    modelHolder
+                                );
+                                if (cullFace && occludedFaces.has(cullFace)) {
+                                    return {
+                                        faceData,
+                                        tex: undefined,
+                                        material: undefined
+                                    };
+                                }
+                            }
+                            const tex = resolveTexture(
+                                faceData.texture,
+                                model,
+                                modelHolder.model
+                            );
 
-                    for (const face of POSSIBLE_FACES) {
-                        const faceData = element.faces[face];
-                        if (!faceData) {
-                            subMaterials.push(undefined);
-                            colours.push(new Color4(1, 1, 1, 1));
-                            uvs.push(new Vector4(0, 0, 1, 1));
-                            continue;
-                        }
-                        const tex = resolveTexture(
-                            faceData.texture,
-                            model,
-                            modelHolder.model
-                        );
-
-                        subMaterials.push(
-                            await getTextureMaterial(
+                            return {
+                                faceData,
                                 tex,
-                                scene,
-                                faceData.rotation,
-                                TRANSPARENT_BLOCKS.has(block.type) ||
-                                    faceData.texture.includes('overlay')
-                            )
-                        );
+                                material: await getTextureMaterial(
+                                    tex,
+                                    scene,
+                                    faceData.rotation,
+                                    element.shade !== false
+                                )
+                            };
+                        })
+                    );
 
+                    let hasColor = false;
+                    const colours = resolvedFaces.map(({ faceData, tex }) => {
+                        if (!faceData || tex === undefined) {
+                            return WHITE_COLOR;
+                        }
                         let color: Color4;
                         if (faceData.tintindex !== undefined) {
                             color = TINT_COLOR;
@@ -209,20 +465,35 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                             color = LAVA_COLOR;
                             hasColor = true;
                         } else {
-                            color = new Color4(1, 1, 1, 1);
+                            color = WHITE_COLOR;
                         }
-                        colours.push(color);
+                        return color;
+                    });
 
-                        if (!faceData.uv) {
-                            faceData.uv = [0, 0, 16, 16];
-                        }
-                        faceData.uv = faceData.uv.map(u => u / 16) as [
-                            number,
-                            number,
-                            number,
-                            number
+                    // Minecraft and Babylon orient box-face UV axes differently.
+                    const uvs = POSSIBLE_FACES.map(face => {
+                        const [u1, v1, u2, v2] = faces[face]?.uv ?? [
+                            ...getDefaultModelFaceUV(face, modelFrom, modelTo)
                         ];
-                        uvs.push(new Vector4(...faceData.uv));
+                        const sideFace =
+                            face === 'south' ||
+                            face === 'north' ||
+                            face === 'east' ||
+                            face === 'west';
+                        const topOrBottomFace =
+                            face === 'up' || face === 'down';
+                        return new Vector4(
+                            (sideFace ? u2 : u1) / 16,
+                            1 - (topOrBottomFace ? v1 : v2) / 16,
+                            (sideFace ? u1 : u2) / 16,
+                            1 - (topOrBottomFace ? v2 : v1) / 16
+                        );
+                    });
+                    const subMaterials = resolvedFaces.map(
+                        ({ material }) => material
+                    );
+                    if (!subMaterials.some(Boolean)) {
+                        continue;
                     }
 
                     const box = MeshBuilder.CreateBox(
@@ -241,7 +512,6 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     box.doNotSyncBoundingInfo = true;
 
                     const subMeshes = [];
-                    const verticesCount = box.getTotalVertices();
                     for (let i = 0; i < POSSIBLE_FACES.length; i++) {
                         if (!subMaterials[i]) {
                             continue;
@@ -249,8 +519,8 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                         // Only create the submesh if it has a material.
                         const subMesh = new SubMesh(
                             subMeshes.length,
-                            i,
-                            verticesCount,
+                            i * 4,
+                            4,
                             i * 6,
                             6,
                             box,
@@ -296,65 +566,62 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
                     }
 
                     box.material = material;
+                    box.position.set(
+                        (element.from[0] + element.to[0]) / 2,
+                        (element.from[1] + element.to[1]) / 2,
+                        (element.from[2] + element.to[2]) / 2
+                    );
 
                     if (element.rotation) {
-                        box.setPivotPoint(
-                            new Vector3(
-                                element.rotation.origin[0],
-                                element.rotation.origin[1],
-                                element.rotation.origin[2]
-                            ),
-                            Space.WORLD
-                        );
-
-                        switch (element.rotation.axis) {
-                            case 'y':
-                                box.rotate(
-                                    Axis.Y,
-                                    element.rotation.angle * -DEG2RAD,
-                                    Space.WORLD
-                                );
-                                break;
-                            case 'x':
-                                box.rotate(
-                                    Axis.X,
-                                    element.rotation.angle * DEG2RAD,
-                                    Space.WORLD
-                                );
-                                break;
-                            case 'z':
-                                box.rotate(
-                                    Axis.Z,
-                                    element.rotation.angle * DEG2RAD,
-                                    Space.WORLD
-                                );
-                                break;
+                        const origin = new Vector3(...element.rotation.origin);
+                        const rescaleAngle = element.rotation.angle;
+                        if (element.rotation.rescale && rescaleAngle !== 0) {
+                            const scale = getElementRescale(
+                                element.rotation.axis,
+                                rescaleAngle
+                            );
+                            const relativePosition =
+                                box.position.subtract(origin);
+                            relativePosition.multiplyInPlace(scale);
+                            box.position.copyFrom(origin.add(relativePosition));
+                            box.scaling.copyFrom(scale);
                         }
 
-                        box.setPivotPoint(new Vector3(0, 0, 0));
+                        const axis =
+                            element.rotation.axis === 'x'
+                                ? Axis.X
+                                : element.rotation.axis === 'y'
+                                  ? Axis.Y
+                                  : Axis.Z;
+                        const angle =
+                            element.rotation.angle *
+                            (element.rotation.axis === 'y'
+                                ? -DEG2RAD
+                                : DEG2RAD);
+                        box.rotateAround(origin, axis, angle);
+                    }
+
+                    if (
+                        modelHolder.uvlock &&
+                        (modelHolder.x || modelHolder.y)
+                    ) {
+                        applyUvLock(box, modelHolder);
                     }
 
                     if (modelHolder.x) {
-                        box.rotate(
+                        box.rotateAround(
+                            Vector3.Zero(),
                             Axis.X,
-                            -DEG2RAD * modelHolder.x,
-                            Space.WORLD
+                            -DEG2RAD * modelHolder.x
                         );
                     }
                     if (modelHolder.y) {
-                        box.rotate(
+                        box.rotateAround(
+                            Vector3.Zero(),
                             Axis.Y,
-                            -DEG2RAD * modelHolder.y,
-                            Space.WORLD
+                            -DEG2RAD * modelHolder.y
                         );
                     }
-
-                    box.translate(Axis.X, element.from[0] + elementSize[0] / 2)
-                        .translate(Axis.Y, element.from[1] + elementSize[1] / 2)
-                        .translate(
-                            Axis.Z,
-                            element.from[2] + elementSize[2] / 2
-                        );
 
                     group.push(box);
                 }
@@ -366,11 +633,11 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
             mesh.setEnabled(false);
             mesh.isVisible = false;
         }
-        modelCache.set(data.name, group);
+        modelCache.set(modelCacheKey, group);
 
         const instanceNamePrefix = `${data.name}-`;
         return group.map((mesh, i) =>
-            mesh.createInstance(instanceNamePrefix + i)
+            createRenderableMesh(mesh, instanceNamePrefix + i)
         );
     };
 
@@ -378,6 +645,7 @@ export function getModelLoader(resourceLoader: ResourceLoader): ModelLoader {
         clearCache,
         getBlockModelData,
         getModelOption,
+        getOccludingFaces: occlusionResolver.getOccludingFaces,
         getModel
     };
 }
