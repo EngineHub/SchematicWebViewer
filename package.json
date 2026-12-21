@@ -1,6 +1,6 @@
 {
     "name": "@enginehub/schematicwebviewer",
-    "version": "6.0.3",
+    "version": "6.0.4",
     "description": "A web viewer for modern Minecraft schematics",
     "module": "dist/index.js",
     "types": "dist/index.d.ts",
@@ -26,8 +26,8 @@
         "format:check": "oxfmt --check",
         "postinstall": "yarn husky",
         "precommit": "yarn lint-staged",
-        "prepack": "pinst --disable && yarn build",
-        "postpack": "pinst --enable"
+        "prepack": "yarn build",
+        "release": "yarn pinst --disable && yarn npm publish && yarn pinst --enable"
     },
     "repository": {
         "type": "git",
